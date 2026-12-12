@@ -22,6 +22,56 @@ if (!MONGO_URI) {
     .catch(err => console.error('MongoDB Atlas Connection Error:', err));
 }
 
+const DRIVER_PHONE = process.env.DRIVER_PHONE || '919626105881';
+
+async function notifyDriver(booking) {
+  const pickupUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(booking.pickupLocation)}&travelmode=driving`;
+  const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(booking.pickupLocation)}&destination=${encodeURIComponent(booking.dropLocation)}&travelmode=driving`;
+  const msg =
+    `New Swift Dzire Booking!\n` +
+    `Passenger: ${booking.customerName} (${booking.phone})\n` +
+    `Date & Time: ${booking.travelDate} at ${booking.pickupTime}\n` +
+    `Guests: ${booking.passengers || 1} | ${booking.tripType}\n` +
+    `Route: ${booking.pickupLocation} -> ${booking.dropLocation}\n` +
+    `Pickup Map: ${pickupUrl}\n` +
+    `Route Map: ${routeUrl}`;
+
+  // Option A: Free CallMeBot WhatsApp alert to driver phone
+  if (process.env.CALLMEBOT_API_KEY) {
+    const url = `https://api.callmebot.com/whatsapp.php?phone=${DRIVER_PHONE}&text=${encodeURIComponent(msg)}&apikey=${encodeURIComponent(process.env.CALLMEBOT_API_KEY)}`;
+    await fetch(url).catch((err) => console.error('CallMeBot notify error:', err.message));
+  }
+
+  // Option B: Fast2SMS (India SMS gateway)
+  if (process.env.FAST2SMS_API_KEY) {
+    const mobile10 = DRIVER_PHONE.replace(/^91/, '');
+    const smsText = `New Booking: ${booking.customerName} (${booking.phone}), ${booking.travelDate} ${booking.pickupTime}, ${booking.pickupLocation} to ${booking.dropLocation}. Map: ${pickupUrl}`;
+    await fetch('https://www.fast2sms.com/dev/bulkV2', {
+      method: 'POST',
+      headers: {
+        authorization: process.env.FAST2SMS_API_KEY,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ route: 'q', message: smsText, numbers: mobile10 })
+    }).catch((err) => console.error('Fast2SMS notify error:', err.message));
+  }
+
+  // Option C: Custom Webhook (Zapier / n8n / Twilio bridge)
+  if (process.env.WEBHOOK_NOTIFY_URL) {
+    await fetch(process.env.WEBHOOK_NOTIFY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        driverPhone: DRIVER_PHONE,
+        message: msg,
+        pickupUrl,
+        routeUrl,
+        booking
+      })
+    }).catch((err) => console.error('Webhook notify error:', err.message));
+  }
+}
+
 // 1. Check car availability for a specific date
 app.get('/api/bookings/check/:date', async (req, res) => {
   try {
@@ -52,6 +102,7 @@ app.post('/api/bookings', async (req, res) => {
 
     const booking = new Booking({ ...req.body, status: 'Confirmed' });
     await booking.save();
+    notifyDriver(booking).catch(() => {});
     res.status(201).json(booking);
   } catch (err) {
     res.status(400).json({ message: err.message });

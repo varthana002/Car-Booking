@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
   Car, Lock, LogOut, Search, Phone, Navigation, Users,
   TrendingUp, TrendingDown, LayoutGrid, ClipboardList, Wallet,
-  Plus, Trash2, CheckCircle2, ArrowLeft, ShieldCheck
+  Plus, Trash2, CheckCircle2, ArrowLeft, ShieldCheck, Bell
 } from 'lucide-react';
 import { formatTime12h, getApiBase } from './timeUtils';
 
@@ -223,6 +223,44 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
   const [entries, setEntries] = useState([]);
   const [tripSearch, setTripSearch] = useState('');
   const [tripFilter, setTripFilter] = useState('All');
+  const seenIdsRef = useRef(new Set(bookings.map((b) => b._id)));
+
+  const requestAlertsPermission = async () => {
+    if (!('Notification' in window)) {
+      onNotify('Browser notifications not supported on this device.', 'info');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      onNotify(`Live booking alerts enabled for ${DRIVER_PHONE}!`, 'success');
+    }
+  };
+
+  // Detect newly arrived bookings while Driver Portal is open & poll every 20s
+  useEffect(() => {
+    if (!isAuth) return;
+    bookings.forEach((b) => {
+      if (!seenIdsRef.current.has(b._id)) {
+        seenIdsRef.current.add(b._id);
+        const alertMsg = `New Booking: ${b.customerName} (${b.pickupLocation} → ${b.dropLocation})`;
+        onNotify(alertMsg, 'success');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Naveen Travels — New Booking', {
+            body: `${b.customerName} (${b.phone}) • ${b.pickupLocation} → ${b.dropLocation}`,
+            icon: '/icon-192.png'
+          });
+        }
+      }
+    });
+  }, [bookings, isAuth, onNotify]);
+
+  useEffect(() => {
+    if (!isAuth) return;
+    const timer = setInterval(() => {
+      onRefreshBookings();
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [isAuth, onRefreshBookings]);
 
   const [entryForm, setEntryForm] = useState({
     type: 'revenue',
@@ -566,6 +604,15 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                 </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={requestAlertsPermission}
+              className="btn-outline"
+              title="Enable New Booking Alerts"
+            >
+              <Bell size={14} /> Alerts
+            </button>
 
             <button
               type="button"

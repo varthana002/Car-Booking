@@ -223,7 +223,8 @@ export default function App() {
       setPickupHour('09');
       setPickupMinute('00');
       setPickupPeriod('AM');
-      showNotification(`${confirmedName}, your booking is confirmed!`, 'success');
+      showNotification(`${confirmedName}, your booking is confirmed! Notifying driver ${OWNER_PHONE_DISPLAY}...`, 'success');
+      sendWhatsAppSummary(res.data);
       fetchBookings();
     } catch (err) {
       const msg = err.response?.data?.message || 'Booking failed. Please try again.';
@@ -319,10 +320,31 @@ export default function App() {
     return `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}&travelmode=driving`;
   };
 
+  const buildDriverNotificationText = (data) => {
+    const pickupMap = getGoogleMapsPickupUrl(data.pickupLocation);
+    const routeMap = getGoogleMapsDirectionsUrl(data.pickupLocation, data.dropLocation);
+    return (
+      `Hello Naveen Travels, New Swift Dzire Booking!\n` +
+      `• Passenger: ${data.customerName}\n` +
+      `• Phone: ${data.phone}\n` +
+      `• Trip: ${data.tripType}\n` +
+      `• Date & Time: ${data.travelDate} at ${formatTime12h(data.pickupTime)}\n` +
+      `• Guests: ${data.passengers} | Luggage: ${data.hasLuggage} (${data.luggageDetails})\n` +
+      `• Pickup: ${data.pickupLocation}\n` +
+      `• Drop: ${data.dropLocation}\n` +
+      `• Pickup Google Map: ${pickupMap}\n` +
+      `• Full Route Map: ${routeMap}`
+    );
+  };
+
   const sendWhatsAppSummary = (data) => {
-    const mapLink = getGoogleMapsDirectionsUrl(data.pickupLocation, data.dropLocation);
-    const text = `Hello Naveen Travels, I booked your Swift Dzire:%0A• Name: ${data.customerName}%0A• Phone: ${data.phone}%0A• Trip: ${data.tripType}%0A• Date: ${data.travelDate} at ${formatTime12h(data.pickupTime)}%0A• Passengers: ${data.passengers} | Luggage: ${data.hasLuggage} (${data.luggageDetails})%0A• Route: ${data.pickupLocation} to ${data.dropLocation}%0A• Route Map: ${encodeURIComponent(mapLink)}`;
-    window.open(`https://wa.me/${OWNER_WHATSAPP}?text=${text}`, '_blank');
+    const msg = encodeURIComponent(buildDriverNotificationText(data));
+    window.open(`https://wa.me/${OWNER_WHATSAPP}?text=${msg}`, '_blank');
+  };
+
+  const getSmsDriverUrl = (data) => {
+    const msg = encodeURIComponent(buildDriverNotificationText(data));
+    return `sms:+${OWNER_WHATSAPP}?body=${msg}`;
   };
 
   const bookingList = bookings.filter((b) => b.status !== 'Cancelled');
@@ -755,13 +777,19 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => sendWhatsAppSummary(bookingSuccess)}
+                        className="btn-call"
+                      >
+                        <Phone size={14} /> WhatsApp Driver ({OWNER_PHONE_DISPLAY})
+                      </button>
+                      <a
+                        href={getSmsDriverUrl(bookingSuccess)}
                         className="btn-primary"
                       >
-                        Send Details to Driver WhatsApp
-                      </button>
+                        Send SMS to Driver ({OWNER_PHONE_DISPLAY})
+                      </a>
                       <button
                         type="button"
-                        onClick={() => setActivePage('bookings')}
+                        onClick={() => navigatePage('bookings')}
                         className="btn-outline"
                       >
                         View Booking List
