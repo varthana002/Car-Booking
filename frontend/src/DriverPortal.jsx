@@ -1057,8 +1057,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                 <div style={{ fontSize: '11.5px', color: '#64748b' }}>{formatTime12h(b.pickupTime)}</div>
                               </td>
                               <td>
-                                <span className="status-dot-pill">
-                                  <span className={`status-dot dot-${b.status}`} />
+                                <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`} style={{ marginLeft: 0 }}>
                                   {b.status === 'Completed'
                                     ? `Trip Finished${b.fare > 0 ? ` (${formatINR(b.fare)})` : ''}`
                                     : b.status === 'Pending'
@@ -1116,8 +1115,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                 {b.travelDate} • {formatTime12h(b.pickupTime)} • {b.passengers || 1} Guests
                               </div>
                             </div>
-                            <span className="status-dot-pill">
-                              <span className={`status-dot dot-${b.status}`} />
+                            <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`} style={{ marginLeft: 0 }}>
                               {b.status === 'Completed'
                                 ? `Trip Finished${b.fare > 0 ? ` (${formatINR(b.fare)})` : ''}`
                                 : b.status === 'Pending'

@@ -2495,3 +2495,61 @@ html, body {
   padding: 8px 12px;
   gap: 5px;
 }
+
+/* Quick km presets & digital fare screen */
+.km-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.km-chip {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.km-chip:hover,
+.km-chip.active {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.digital-fare-screen {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #060a12;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.digital-fare-val {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 28px;
+  font-weight: 800;
+  color: #34d399;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+
+/* Vivid Green Confirmed & Red Cancelled Status Badges */
+.badge-Confirmed,
+.badge-Pending {
+  background: #059669 !important;
+  color: #ffffff !important;
+  border-color: #10b981 !important;
+}
+
+.badge-Cancelled {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border-color: #ef4444 !important;
+}

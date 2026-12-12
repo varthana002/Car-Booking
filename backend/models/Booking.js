@@ -5,7 +5,7 @@ const bookingSchema = new mongoose.Schema({
   phone: { type: String, required: true },
   tripType: { 
     type: String, 
-    enum: ['Local Package', 'Outstation', 'Airport Pickup & Drop'], 
+    enum: ['One Day Car', 'Local Package', 'Outstation', 'Airport Pickup & Drop'], 
     required: true 
   },
   pickupLocation: { type: String, required: true },

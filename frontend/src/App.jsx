@@ -13,7 +13,6 @@ import './App.css';
 
 const API_BASE = getApiBase();
 const API_URL = `${API_BASE}/bookings`;
-const DRIVER_ENTRIES_URL = `${API_BASE}/driver-entries`;
 const OWNER_PHONE_DISPLAY = '9626105881';
 const OWNER_WHATSAPP = '919626105881'; // உங்கள் சகோதரரின் WhatsApp நம்பர்
 
@@ -70,15 +69,12 @@ const initialForm = {
 };
 
 export default function App() {
-  const [activePage, setActivePage] = useState('home'); // 'home' | 'bookings' | 'cancelled'
+  const [activePage, setActivePage] = useState('home'); // 'home' | 'booking' | 'bookings' | 'driver'
   const [activeCarTab, setActiveCarTab] = useState('exterior');
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [estKm, setEstKm] = useState(250);
+  const [estKm, setEstKm] = useState(100);
   const [showLiveMap, setShowLiveMap] = useState(false); // Map loads only when clicked so page never hangs
   const [expandedMapId, setExpandedMapId] = useState(null);
-  const [finishingId, setFinishingId] = useState(null);
-  const [finishFare, setFinishFare] = useState('');
-  const [finishDate, setFinishDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem('naveen_theme') || 'dark');
   const [toast, setToast] = useState(null);
@@ -121,6 +117,10 @@ export default function App() {
   const [pickupMinute, setPickupMinute] = useState('00');
   const [pickupPeriod, setPickupPeriod] = useState('AM');
   const [isDateAvailable, setIsDateAvailable] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [bookingSuccess, setBookingSuccess] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [bookings, setBookings] = useState([]);
 
   const updatePickupTimeParts = (h, m, p) => {
     setPickupHour(h);
@@ -128,10 +128,6 @@ export default function App() {
     setPickupPeriod(p);
     setFormData((prev) => ({ ...prev, pickupTime: `${h}:${m} ${p}` }));
   };
-  const [submitting, setSubmitting] = useState(false);
-  const [bookingSuccess, setBookingSuccess] = useState(null);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [bookings, setBookings] = useState([]);
 
   const showNotification = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -145,7 +141,7 @@ export default function App() {
     } catch (err) {
       console.error('Fetch bookings error:', err);
     }
-  }, []);
+  }, [setBookings]);
 
   useEffect(() => {
     let active = true;
@@ -235,70 +231,6 @@ export default function App() {
     }
   };
 
-  const handleCancelBooking = async (booking) => {
-    try {
-      await axios.patch(`${API_URL}/${booking._id}/status`, { status: 'Cancelled' }, { timeout: 8000 });
-      await fetchBookings();
-      showNotification(`${booking.customerName}'s booking moved to Cancelled List.`, 'info');
-    } catch (err) {
-      console.error('Cancel failed:', err);
-      showNotification('Could not cancel booking. Please try again.', 'danger');
-    }
-  };
-
-  const handleFinishTrip = async (e, booking) => {
-    e.preventDefault();
-    const fareVal = Math.max(0, Number(finishFare || 0));
-    try {
-      try {
-        await axios.post(
-          `${API_URL}/${booking._id}/finish`,
-          { fare: fareVal, date: finishDate },
-          { timeout: 12000 }
-        );
-      } catch (postErr) {
-        // Fallback if an older backend instance without /finish is still running
-        if (postErr.response?.status === 404) {
-          await axios.patch(
-            `${API_URL}/${booking._id}/status`,
-            { status: 'Completed', fare: fareVal },
-            { timeout: 12000 }
-          );
-          if (fareVal > 0) {
-            await axios.post(
-              DRIVER_ENTRIES_URL,
-              {
-                type: 'revenue',
-                title: `${booking.customerName} (${booking.pickupLocation} → ${booking.dropLocation})`,
-                category: booking.tripType || 'Trip Fare',
-                amount: fareVal,
-                date: finishDate,
-                passengers: booking.passengers || 1,
-                bookingId: String(booking._id)
-              },
-              { timeout: 12000 }
-            ).catch(() => {});
-          }
-        } else {
-          throw postErr;
-        }
-      }
-      setFinishingId(null);
-      setFinishFare('');
-      await fetchBookings();
-      showNotification(
-        `Trip Finished for ${booking.customerName}!${fareVal > 0 ? ` ₹${fareVal.toLocaleString('en-IN')} added to Revenue.` : ''}`,
-        'success'
-      );
-    } catch (err) {
-      console.error('Finish trip failed:', err);
-      const reason =
-        err.response?.data?.message ||
-        (err.code === 'ECONNABORTED' ? 'Backend request timed out.' : 'Backend server (port 5000) not reachable. Please start/restart backend.');
-      showNotification(`Could not mark trip finished: ${reason}`, 'danger');
-    }
-  };
-
   // Google Maps Embed & Navigation Links
   const getMapEmbedUrl = (pickup, drop) => {
     const p = encodeURIComponent(pickup || 'Erode, Tamil Nadu');
@@ -348,7 +280,6 @@ export default function App() {
   };
 
   const bookingList = bookings.filter((b) => b.status !== 'Cancelled');
-  const cancelledList = bookings.filter((b) => b.status === 'Cancelled');
 
   return (
     <div>
@@ -384,6 +315,14 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => navigatePage('booking')}
+              className={`nav-tab-btn ${activePage === 'booking' ? 'active' : ''}`}
+            >
+              <Calendar size={15} /> Booking
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 navigatePage('bookings');
                 fetchBookings();
@@ -392,18 +331,6 @@ export default function App() {
             >
               <ClipboardList size={15} /> Booking List
               <span className="count-pill">{bookingList.length}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                navigatePage('cancelled');
-                fetchBookings();
-              }}
-              className={`nav-tab-btn ${activePage === 'cancelled' ? 'active' : ''}`}
-            >
-              <XCircle size={15} /> Cancelled List
-              <span className="count-pill">{cancelledList.length}</span>
             </button>
 
             <button
@@ -455,9 +382,14 @@ export default function App() {
                   Book directly with our owner-driver Naveen. Disciplined, calm driving for families, elders, women, and children across city, highway, temple, and airport routes—with zero last-minute driver changes.
                 </p>
                 <div className="hero-btns">
-                  <a href="#book-now" className="btn-book-hero">
+                  <button
+                    type="button"
+                    onClick={() => navigatePage('booking')}
+                    className="btn-book-hero"
+                    style={{ border: 'none', cursor: 'pointer' }}
+                  >
                     <Calendar size={16} /> Book Your Ride
-                  </a>
+                  </button>
                   <a
                     href={`https://wa.me/${OWNER_WHATSAPP}?text=Hi%20Naveen%20Travels,%20I%20want%20to%20enquire%20about%20Swift%20Dzire%20booking.`}
                     target="_blank"
@@ -676,23 +608,21 @@ export default function App() {
 
             <div className="tariff-grid">
               <div className="price-card">
-                <span className="tariff-tag">City &amp; Temple Visits</span>
-                <h3>Local Package</h3>
-                <div className="price-tag">₹1,800</div>
+                <span className="tariff-tag">Full Day Car</span>
+                <h3>One Day Car Package</h3>
+                <div className="price-tag">₹4,000</div>
                 <p style={{ fontSize: '13px', color: 'var(--ink-500)', lineHeight: 1.65 }}>
-                  • 8 Hours / 80 Kilometers included<br />
-                  • Extra Hour: ₹150 | Extra Km: ₹13<br />
-                  • Ideal for shopping, weddings &amp; hospital visits
+                  • 24 Hours / 200 Kilometers covered<br />
+                  • ₹3,000 Driver Charge + ₹1,000 Diesel
                 </p>
               </div>
 
               <div className="price-card featured">
                 <span className="tariff-tag">Most Popular</span>
                 <h3>Outstation Trip</h3>
-                <div className="price-tag">₹13 / km</div>
+                <div className="price-tag">₹14 / km</div>
                 <p style={{ fontSize: '13px', color: 'var(--ink-700)', lineHeight: 1.65 }}>
-                  • <strong>Minimum 250 km / day</strong><br />
-                  • Driver allowance: ₹300/day<br />
+                  • ₹14 per kilometer<br />
                   • Toll, parking &amp; state permit actuals extra
                 </p>
               </div>
@@ -709,27 +639,58 @@ export default function App() {
               </div>
 
               <div className="calc-box">
-                <h3 style={{ fontSize: '16.5px', marginBottom: '6px' }}>Quick Outstation Estimator</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8' }}>Enter total round-trip km (Min 250 km):</p>
+                <h3 style={{ fontSize: '16.5px', marginBottom: '6px' }}>Quick Fare Estimator</h3>
+                <p style={{ fontSize: '12px', color: '#94a3b8' }}>Enter your trip km (₹14 / km):</p>
                 <input
                   type="number"
-                  min="250"
-                  step="10"
+                  min="1"
+                  step="5"
                   value={estKm}
-                  onChange={(e) => setEstKm(Math.max(250, Number(e.target.value)))}
+                  onChange={(e) => setEstKm(Math.max(1, Number(e.target.value)))}
                 />
-                <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #334155' }}>
-                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>Estimated Fare ({estKm} km × ₹13):</span>
-                  <div style={{ fontSize: '26px', fontWeight: 700, color: '#93c5fd' }}>
-                    ₹{(estKm * 13).toLocaleString('en-IN')}
+                <div className="km-presets">
+                  {[50, 100, 150, 250].map((km) => (
+                    <button
+                      type="button"
+                      key={km}
+                      onClick={() => setEstKm(km)}
+                      className={`km-chip ${estKm === km ? 'active' : ''}`}
+                    >
+                      {km} km
+                    </button>
+                  ))}
+                </div>
+                <div className="digital-fare-screen">
+                  <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                    Digital Fare ({estKm} km × ₹14):
+                  </span>
+                  <div className="digital-fare-val">
+                    ₹{(estKm * 14).toLocaleString('en-IN')}
                   </div>
-                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>* + Driver Bata &amp; Tolls as applicable</span>
+                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    * Tolls &amp; parking actuals extra
+                  </span>
                 </div>
               </div>
             </div>
-          </section>
 
-          {/* SECTION 3: BOOKING FORM + LIVE GOOGLE MAP ROUTE */}
+            <div style={{ textAlign: 'center', marginTop: '26px' }}>
+              <button
+                type="button"
+                onClick={() => navigatePage('booking')}
+                className="btn-primary"
+                style={{ padding: '12px 26px', fontSize: '14.5px' }}
+              >
+                <Calendar size={16} /> Proceed to Booking
+              </button>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* DEDICATED BOOKING PAGE (FROM NAVBAR "Booking") */}
+      {activePage === 'booking' && (
+        <main>
           <section id="book-now" className="section">
             <div className="section-header centered">
               <h2>Book Your Ride &amp; Set Pickup Location</h2>
@@ -901,8 +862,8 @@ export default function App() {
                           value={formData.tripType}
                           onChange={(e) => setFormData({ ...formData, tripType: e.target.value })}
                         >
-                          <option value="Outstation">Outstation (Min 250 km/day - ₹13/km)</option>
-                          <option value="Local Package">Local Package (8 Hrs / 80 km)</option>
+                          <option value="Outstation">Outstation (₹14/km)</option>
+                          <option value="One Day Car">One Day Car (24 Hrs / 200 km - ₹4,000)</option>
                           <option value="Airport Pickup & Drop">Airport Pickup &amp; Drop</option>
                         </select>
                       </div>
@@ -1052,17 +1013,17 @@ export default function App() {
         </main>
       )}
 
-      {/* BOOKING LIST PAGE */}
+      {/* BOOKING LIST PAGE (Confirmed Bookings Only — Read-Only for Customers) */}
       {activePage === 'bookings' && (
         <section className="section" style={{ maxWidth: '980px' }}>
           <div className="section-header">
             <h2>Booking List ({bookingList.length})</h2>
-            <p>Call the customer directly, mark Trip Finished after drop-off, or cancel</p>
+            <p>Confirmed rides with passenger details, pickup point, and Google Maps link</p>
           </div>
 
           {bookingList.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
-              No active bookings yet. New bookings appear here immediately.
+              No confirmed bookings yet. New bookings appear here immediately.
             </div>
           ) : (
             bookingList.map((b) => (
@@ -1094,68 +1055,8 @@ export default function App() {
                     <a href={`tel:${b.phone}`} className="btn-call">
                       <Phone size={14} /> Call {b.phone}
                     </a>
-
-                    {b.status !== 'Completed' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFinishingId(finishingId === b._id ? null : b._id);
-                            setFinishFare('');
-                            setFinishDate(new Date().toISOString().split('T')[0]);
-                          }}
-                          className="btn-finish"
-                        >
-                          <CheckCircle2 size={14} /> Trip Finished
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCancelBooking(b)}
-                          className="btn-sm-cancel"
-                        >
-                          <XCircle size={14} /> Cancel
-                        </button>
-                      </>
-                    )}
                   </div>
                 </div>
-
-                {/* Inline Trip Finished Fare Collection Bar */}
-                {finishingId === b._id && (
-                  <form onSubmit={(e) => handleFinishTrip(e, b)} className="finish-fare-bar">
-                    <div style={{ flex: '1 1 180px' }}>
-                      <label style={{ fontSize: '11.5px', marginBottom: '4px' }}>Fare Collected (₹) *</label>
-                      <input
-                        type="number"
-                        min="1"
-                        required
-                        placeholder="e.g., 2500"
-                        value={finishFare}
-                        onChange={(e) => setFinishFare(e.target.value)}
-                        style={{ padding: '7px 10px', fontSize: '13px' }}
-                      />
-                    </div>
-                    <div style={{ flex: '0 1 160px' }}>
-                      <label style={{ fontSize: '11.5px', marginBottom: '4px' }}>Drop Date</label>
-                      <input
-                        type="date"
-                        required
-                        value={finishDate}
-                        onChange={(e) => setFinishDate(e.target.value)}
-                        style={{ padding: '7px 10px', fontSize: '13px' }}
-                      />
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px', alignSelf: 'flex-end' }}>
-                      <button type="submit" className="btn-finish">
-                        Save &amp; Add to Weekly Revenue
-                      </button>
-                      <button type="button" onClick={() => setFinishingId(null)} className="btn-outline">
-                        Close
-                      </button>
-                    </div>
-                  </form>
-                )}
 
                 {/* Customer Pickup Location & Map Section right below */}
                 <div className="trip-location-box">
@@ -1211,62 +1112,6 @@ export default function App() {
         </section>
       )}
 
-      {/* CANCELLED LIST PAGE */}
-      {activePage === 'cancelled' && (
-        <section className="section" style={{ maxWidth: '980px' }}>
-          <div className="section-header">
-            <h2>Cancelled List ({cancelledList.length})</h2>
-            <p>Cancelled trips with customer contact, passenger count, route, and Google Maps link</p>
-          </div>
-
-          {cancelledList.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
-              No cancelled bookings.
-            </div>
-          ) : (
-            cancelledList.map((b) => (
-              <div key={b._id} className="trip-card">
-                <div className="trip-card-header">
-                  <div>
-                    <div>
-                      <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
-                      <span className="badge-status badge-Cancelled">Cancelled</span>
-                    </div>
-
-                    <div className="trip-meta-list">
-                      <span><Users size={15} color="#94a3b8" /> <strong>{b.passengers || 1}</strong> Passengers</span>
-                      <span><Calendar size={15} color="#94a3b8" /> {b.travelDate}</span>
-                      <span><Clock size={15} color="#94a3b8" /> {formatTime12h(b.pickupTime)}</span>
-                    </div>
-                  </div>
-
-                  <div className="trip-actions">
-                    <a href={`tel:${b.phone}`} className="btn-outline">
-                      <Phone size={14} /> Call {b.phone}
-                    </a>
-                    <a
-                      href={getGoogleMapsDirectionsUrl(b.pickupLocation, b.dropLocation)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-primary"
-                    >
-                      <Navigation size={14} /> Google Maps Route <ExternalLink size={13} />
-                    </a>
-                  </div>
-                </div>
-
-                <div className="trip-location-box">
-                  <div className="trip-route">
-                    <MapPin size={16} color="#fb7185" />
-                    <span>{b.pickupLocation} → {b.dropLocation}</span>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </section>
-      )}
-
       {/* DRIVER ONLY PORTAL */}
       {activePage === 'driver' && (
         <DriverPortal
@@ -1290,30 +1135,26 @@ export default function App() {
 
         <button
           type="button"
+          onClick={() => navigatePage('booking')}
+          className={`mobile-nav-item ${activePage === 'booking' ? 'active' : ''}`}
+        >
+          <Calendar size={19} />
+          <span>Booking</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => {
             navigatePage('bookings');
             fetchBookings();
           }}
           className={`mobile-nav-item ${activePage === 'bookings' ? 'active' : ''}`}
         >
-          {bookingList.length > 0 && <span className="mobile-nav-badge">{bookingList.length}</span>}
-          <ClipboardList size={19} />
-          <span>Bookings</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            navigatePage('cancelled');
-            fetchBookings();
-          }}
-          className={`mobile-nav-item ${activePage === 'cancelled' ? 'active' : ''}`}
-        >
-          {cancelledList.length > 0 && (
-            <span className="mobile-nav-badge" style={{ background: '#e11d48' }}>{cancelledList.length}</span>
+          {bookingList.length > 0 && (
+            <span className="mobile-nav-badge" style={{ background: '#059669' }}>{bookingList.length}</span>
           )}
-          <XCircle size={19} />
-          <span>Cancelled</span>
+          <ClipboardList size={19} />
+          <span>Booking List</span>
         </button>
 
         <button
