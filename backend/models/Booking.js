@@ -26,4 +26,7 @@ const bookingSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+// Automatically remove bookings after 1 month (30 days)
+bookingSchema.index({ createdAt: 1 }, { expireAfterSeconds: 30 * 24 * 60 * 60 });
+
 module.exports = mongoose.model('Booking', bookingSchema);

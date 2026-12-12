@@ -1,13 +1,13 @@
 {
-  "name": "Naveen Travels — Swift Dzire",
+  "name": "Naveen Travels",
   "short_name": "Naveen Travels",
-  "description": "Direct owner-driven Swift Dzire booking, live pickup navigation, and driver tracker app.",
+  "description": "Direct owner-driver car booking and trip tracker for Naveen Travels.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#06080d",
-  "theme_color": "#06080d",
+  "background_color": "#0b1120",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -110,9 +110,11 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
-// 3. Get all bookings (Owner/Driver Dashboard)
+// 3. Get all bookings (Owner/Driver Dashboard) — purge bookings older than 1 month (30 days)
 app.get('/api/bookings', async (req, res) => {
   try {
+    const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    await Booking.deleteMany({ createdAt: { $lt: oneMonthAgo } });
     const bookings = await Booking.find().sort({ travelDate: 1 });
     res.json(bookings);
   } catch (err) {

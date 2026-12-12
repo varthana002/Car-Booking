@@ -1,7 +1,8 @@
-const CACHE_NAME = 'naveen-travels-v1';
+const CACHE_NAME = 'naveen-travels-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.webmanifest',
+  '/logo.jpg',
   '/icon-192.png',
   '/icon-512.png',
   '/driver.jpg',

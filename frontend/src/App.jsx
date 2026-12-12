@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import {
-  Car, Phone, ShieldCheck, Calendar, MapPin,
+  Phone, ShieldCheck, Calendar,
   CheckCircle2, XCircle, Users, Briefcase,
   Snowflake, Music, BatteryCharging, Star,
   Sparkles, ChevronLeft, ChevronRight, Maximize2, X, Wind,
-  Bell, BadgeCheck, ClipboardList, LocateFixed, Lock, Download, Home, Sun, Moon
+  Bell, BadgeCheck, LocateFixed, Lock, Download, Home, Sun, Moon
 } from 'lucide-react';
 import DriverPortal from './DriverPortal';
 import { formatTime12h, getApiBase } from './timeUtils';
@@ -287,8 +287,6 @@ export default function App() {
     return `sms:+${OWNER_WHATSAPP}?body=${msg}`;
   };
 
-  const bookingList = bookings.filter((b) => b.status !== 'Cancelled');
-
   return (
     <div>
       {/* TOP NOTIFICATION POPUP */}
@@ -299,16 +297,13 @@ export default function App() {
         </div>
       )}
 
-      {/* NAVBAR — Home, Booking List, Cancelled List, Driver, Call Driver */}
+      {/* NAVBAR — Home, Booking, Driver (Booking List moved into Driver Portal) */}
       <header className="navbar">
         <div className="nav-container">
           <div className="brand" onClick={() => navigatePage('home')}>
-            <div className="brand-icon">
-              <Car size={20} />
-            </div>
+            <img src="/logo.jpg" alt="Naveen Travels" className="brand-logo-img" />
             <div>
               <span className="brand-title">Naveen Travels</span>
-              <span className="brand-sub">Swift Dzire • Direct Owner-Driver</span>
             </div>
           </div>
 
@@ -327,18 +322,6 @@ export default function App() {
               className={`nav-tab-btn ${activePage === 'booking' ? 'active' : ''}`}
             >
               <Calendar size={15} /> Booking
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                navigatePage('bookings');
-                fetchBookings();
-              }}
-              className={`nav-tab-btn ${activePage === 'bookings' ? 'active' : ''}`}
-            >
-              <ClipboardList size={15} /> Booking List
-              <span className="count-pill">{bookingList.length}</span>
             </button>
 
             <button
@@ -752,13 +735,6 @@ export default function App() {
                       </a>
                       <button
                         type="button"
-                        onClick={() => navigatePage('bookings')}
-                        className="btn-outline"
-                      >
-                        View Booking List
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setBookingSuccess(null)}
                         className="btn-outline"
                       >
@@ -1056,42 +1032,6 @@ export default function App() {
         </main>
       )}
 
-      {/* BOOKING LIST PAGE (Customer Name & Pickup → Drop Only — No Google Maps, No Fare Exposed) */}
-      {activePage === 'bookings' && (
-        <section className="section" style={{ maxWidth: '860px' }}>
-          <div className="section-header">
-            <h2>Booking List ({bookingList.length})</h2>
-            <p>Confirmed rides showing passenger name, pickup location, and drop location</p>
-          </div>
-
-          {bookingList.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
-              No confirmed bookings yet.
-            </div>
-          ) : (
-            bookingList.map((b) => (
-              <div key={b._id} className="trip-card">
-                <div className="trip-card-header">
-                  <div>
-                    <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
-                    <span className={`badge-status badge-${b.status === 'Completed' ? 'Completed' : 'Confirmed'}`}>
-                      {b.status === 'Completed' ? 'Trip Finished' : 'Confirmed'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="trip-location-box" style={{ marginTop: '12px' }}>
-                  <div className="trip-route">
-                    <MapPin size={16} color="#059669" />
-                    <span>{b.pickupLocation} → {b.dropLocation}</span>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </section>
-      )}
-
       {/* DRIVER ONLY PORTAL */}
       {activePage === 'driver' && (
         <DriverPortal
@@ -1102,7 +1042,7 @@ export default function App() {
         />
       )}
 
-      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR */}
+      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Home, Booking, Driver) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
@@ -1120,21 +1060,6 @@ export default function App() {
         >
           <Calendar size={19} />
           <span>Booking</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            navigatePage('bookings');
-            fetchBookings();
-          }}
-          className={`mobile-nav-item ${activePage === 'bookings' ? 'active' : ''}`}
-        >
-          {bookingList.length > 0 && (
-            <span className="mobile-nav-badge" style={{ background: '#059669' }}>{bookingList.length}</span>
-          )}
-          <ClipboardList size={19} />
-          <span>Booking List</span>
         </button>
 
         <button

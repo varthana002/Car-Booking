@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
-  Car, Lock, LogOut, Search, Phone, Navigation, Users,
+  Lock, LogOut, Search, Phone, Navigation, Users,
   TrendingUp, TrendingDown, LayoutGrid, ClipboardList, Wallet,
   Plus, Trash2, CheckCircle2, ArrowLeft, ShieldCheck, Bell
 } from 'lucide-react';
@@ -516,7 +516,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
     return (
       <div className="driver-login-wrap">
         <form onSubmit={handlePinLogin} className="driver-login-card">
-          <img src="/driver.jpg" alt={DRIVER_NAME} className="driver-login-avatar" />
+          <img src="/logo.jpg" alt="Naveen Travels" className="driver-login-avatar" style={{ borderRadius: '14px' }} />
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
             <ShieldCheck size={14} color="#047857" /> Driver Only Access
           </div>
@@ -560,10 +560,8 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
         {/* TOP BAR */}
         <div className="driver-topbar">
           <div className="driver-top-brand">
-            <div className="driver-top-brand-dot">
-              <Car size={18} />
-            </div>
-            <span>Naveen Travels Portal</span>
+            <img src="/logo.jpg" alt="Naveen Travels" className="driver-top-brand-logo" />
+            <span>Naveen Travels</span>
           </div>
 
           <div className="driver-pill-nav">
@@ -579,7 +577,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
               onClick={() => setTab('trips')}
               className={`driver-pill-btn ${tab === 'trips' ? 'active' : ''}`}
             >
-              Trips ({bookings.filter((b) => b.status !== 'Cancelled').length})
+              Booking List ({bookings.length})
             </button>
             <button
               type="button"
@@ -671,7 +669,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
               type="button"
               onClick={() => setTab('trips')}
               className={`driver-rail-btn ${tab === 'trips' ? 'active' : ''}`}
-              title="Trips"
+              title="Booking List"
             >
               <ClipboardList size={17} />
             </button>
@@ -918,10 +916,10 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                   <div className="trips-toolbar">
                     <div>
                       <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
-                        Trips — Passengers to Pick Up
+                        Booking List
                       </h3>
                       <p style={{ fontSize: '12px', color: '#64748b' }}>
-                        Search passengers, call directly, and open pickup navigation
+                        Auto-deletes after 1 month (30 days) • Call, Pickup Map, Amount &amp; Trip Finished
                       </p>
                     </div>
 
