@@ -10,7 +10,7 @@ import { formatTime12h, getApiBase } from './timeUtils';
 const API_BASE = getApiBase();
 const BOOKINGS_API = `${API_BASE}/bookings`;
 const ENTRIES_API = `${API_BASE}/driver-entries`;
-const DRIVER_PIN = '1234';
+const DRIVER_PIN = '2629';
 const DRIVER_NAME = 'Naveen';
 const DRIVER_PHONE = '9626105881';
 const DRIVER_EMAIL = 'naveen.travels@gmail.com';

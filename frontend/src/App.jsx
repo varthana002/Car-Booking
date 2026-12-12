@@ -5,7 +5,7 @@ import {
   CheckCircle2, XCircle, Users, Briefcase,
   Snowflake, Music, BatteryCharging, Star, ExternalLink,
   Sparkles, ChevronLeft, ChevronRight, Maximize2, X, Wind,
-  Bell, BadgeCheck, ClipboardList, LocateFixed, Lock, Download, Home
+  Bell, BadgeCheck, ClipboardList, LocateFixed, Lock, Download, Home, Sun, Moon
 } from 'lucide-react';
 import DriverPortal from './DriverPortal';
 import { formatTime12h, getApiBase } from './timeUtils';
@@ -80,7 +80,17 @@ export default function App() {
   const [finishFare, setFinishFare] = useState('');
   const [finishDate, setFinishDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [installPrompt, setInstallPrompt] = useState(null);
+  const [theme, setTheme] = useState(() => localStorage.getItem('naveen_theme') || 'dark');
   const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('naveen_theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ffffff' : '#06080d');
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
   const navigatePage = useCallback((page) => {
     setActivePage(page);
@@ -384,6 +394,16 @@ export default function App() {
           </nav>
 
           <div className="nav-actions">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="btn-outline theme-toggle-btn"
+              title={theme === 'dark' ? 'Switch to Light Screen' : 'Switch to Dark Screen'}
+              aria-label="Toggle Dark or Light theme"
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
+            </button>
             {installPrompt && (
               <button type="button" onClick={handleInstallApp} className="btn-outline">
                 <Download size={14} /> Install App
@@ -455,8 +475,8 @@ export default function App() {
                     <img src={DRIVER_PHOTO} alt="Owner Driver Naveen" className="licence-photo" />
                     <div>
                       <span className="licence-role-tag">Owner &amp; Driver</span>
-                      <h3 style={{ fontSize: '21px', fontWeight: 700, color: '#ffffff' }}>Naveen</h3>
-                      <p style={{ fontSize: '13px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
+                      <h3 style={{ fontSize: '21px', fontWeight: 700, color: 'var(--ink-900)' }}>Naveen</h3>
+                      <p style={{ fontSize: '13px', color: 'var(--ink-500)', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
                         <Star size={14} fill="#f59e0b" color="#f59e0b" /> Commercial Transport Licensed Driver
                       </p>
                       <a
@@ -468,7 +488,7 @@ export default function App() {
                           marginTop: '6px',
                           fontSize: '13px',
                           fontWeight: 700,
-                          color: '#34d399',
+                          color: '#059669',
                           textDecoration: 'none'
                         }}
                       >
@@ -637,7 +657,7 @@ export default function App() {
                 <span className="tariff-tag">City &amp; Temple Visits</span>
                 <h3>Local Package</h3>
                 <div className="price-tag">₹1,800</div>
-                <p style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.65 }}>
+                <p style={{ fontSize: '13px', color: 'var(--ink-500)', lineHeight: 1.65 }}>
                   • 8 Hours / 80 Kilometers included<br />
                   • Extra Hour: ₹150 | Extra Km: ₹13<br />
                   • Ideal for shopping, weddings &amp; hospital visits
@@ -648,7 +668,7 @@ export default function App() {
                 <span className="tariff-tag">Most Popular</span>
                 <h3>Outstation Trip</h3>
                 <div className="price-tag">₹13 / km</div>
-                <p style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: 1.65 }}>
+                <p style={{ fontSize: '13px', color: 'var(--ink-700)', lineHeight: 1.65 }}>
                   • <strong>Minimum 250 km / day</strong><br />
                   • Driver allowance: ₹300/day<br />
                   • Toll, parking &amp; state permit actuals extra
@@ -659,7 +679,7 @@ export default function App() {
                 <span className="tariff-tag">On-Time Transfer</span>
                 <h3>Airport Pickup &amp; Drop</h3>
                 <div className="price-tag">Fixed Fare</div>
-                <p style={{ fontSize: '13px', color: '#94a3b8', lineHeight: 1.65 }}>
+                <p style={{ fontSize: '13px', color: 'var(--ink-500)', lineHeight: 1.65 }}>
                   • Coimbatore / Trichy / Salem / Chennai<br />
                   • Flight timing tracking &amp; punctual pickup<br />
                   • Ample boot space for flight luggage
@@ -698,17 +718,17 @@ export default function App() {
               <div className="card">
                 {bookingSuccess ? (
                   <div className="success-box">
-                    <CheckCircle2 size={42} color="#34d399" style={{ margin: '0 auto 10px' }} />
-                    <h3 style={{ color: '#ffffff', fontSize: '20px' }}>
+                    <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 10px' }} />
+                    <h3 style={{ color: 'var(--ink-900)', fontSize: '20px' }}>
                       {bookingSuccess.customerName}, your booking is confirmed!
                     </h3>
-                    <p style={{ color: '#a7f3d0', fontSize: '14px', margin: '8px 0 16px' }}>
+                    <p style={{ color: '#059669', fontSize: '14px', margin: '8px 0 16px' }}>
                       Reserved for <strong>{bookingSuccess.travelDate}</strong> at <strong>{formatTime12h(bookingSuccess.pickupTime)}</strong> • <strong>{bookingSuccess.passengers} Passengers</strong>
                     </p>
 
                     {/* Customer Call + Pickup Location Card right below */}
                     <div className="trip-location-box" style={{ textAlign: 'left', marginBottom: '16px' }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', marginBottom: '6px' }}>
+                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-500)', textTransform: 'uppercase', marginBottom: '6px' }}>
                         Driver Pickup &amp; Contact Details
                       </div>
                       <div className="trip-route" style={{ marginBottom: '8px' }}>
@@ -960,10 +980,10 @@ export default function App() {
               </div>
 
               <div className="card">
-                <h3 style={{ fontSize: '17px', display: 'flex', alignItems: 'center', gap: '8px', color: '#ffffff' }}>
-                  <MapPin size={18} color="#60a5fa" /> Pickup &amp; Drop Route Preview
+                <h3 style={{ fontSize: '17px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--ink-900)' }}>
+                  <MapPin size={18} color="#2563eb" /> Pickup &amp; Drop Route Preview
                 </h3>
-                <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: '4px' }}>
+                <p style={{ fontSize: '13px', color: 'var(--ink-500)', marginTop: '4px' }}>
                   {formData.pickupLocation || 'Pickup'} → {formData.dropLocation || 'Destination'}
                 </p>
 
@@ -976,8 +996,8 @@ export default function App() {
                   ></iframe>
                 ) : (
                   <div className="map-placeholder">
-                    <MapPin size={26} color="#60a5fa" style={{ margin: '0 auto 8px' }} />
-                    <p style={{ fontSize: '13px', color: '#94a3b8', marginBottom: '12px' }}>
+                    <MapPin size={26} color="#2563eb" style={{ margin: '0 auto 8px' }} />
+                    <p style={{ fontSize: '13px', color: 'var(--ink-500)', marginBottom: '12px' }}>
                       Load the interactive Google Map preview when needed.
                     </p>
                     <button
@@ -1013,7 +1033,7 @@ export default function App() {
           </div>
 
           {bookingList.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', color: '#94a3b8' }}>
+            <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
               No active bookings yet. New bookings appear here immediately.
             </div>
           ) : (
@@ -1022,12 +1042,12 @@ export default function App() {
                 <div className="trip-card-header">
                   <div>
                     <div>
-                      <strong style={{ fontSize: '18.5px', color: '#ffffff' }}>{b.customerName}</strong>
+                      <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
                       <span className={`badge-status badge-${b.status === 'Completed' ? 'Completed' : 'Confirmed'}`}>
                         {b.status === 'Completed' ? 'Trip Finished' : 'Confirmed'}
                       </span>
                       {b.status === 'Completed' && b.fare > 0 && (
-                        <span style={{ marginLeft: '10px', fontSize: '13px', fontWeight: 700, color: '#34d399' }}>
+                        <span style={{ marginLeft: '10px', fontSize: '13px', fontWeight: 700, color: '#059669' }}>
                           ₹{Number(b.fare).toLocaleString('en-IN')} Earned
                         </span>
                       )}
@@ -1172,7 +1192,7 @@ export default function App() {
           </div>
 
           {cancelledList.length === 0 ? (
-            <div className="card" style={{ textAlign: 'center', color: '#94a3b8' }}>
+            <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
               No cancelled bookings.
             </div>
           ) : (
@@ -1181,7 +1201,7 @@ export default function App() {
                 <div className="trip-card-header">
                   <div>
                     <div>
-                      <strong style={{ fontSize: '18.5px', color: '#ffffff' }}>{b.customerName}</strong>
+                      <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
                       <span className="badge-status badge-Cancelled">Cancelled</span>
                     </div>
 
