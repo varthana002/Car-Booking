@@ -1034,22 +1034,28 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                               </td>
                               <td>
                                 <div style={{ fontWeight: 600 }}>{b.pickupLocation} → {b.dropLocation}</div>
-                                <a
-                                  href={getPickupUrl(b.pickupLocation)}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  style={{
-                                    fontSize: '11.5px',
-                                    color: '#1d4ed8',
-                                    textDecoration: 'none',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    marginTop: '2px'
-                                  }}
-                                >
-                                  <Navigation size={11} /> Pickup Map
-                                </a>
+                                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
+                                  <a
+                                    href={getPickupUrl(b.pickupLocation)}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    style={{
+                                      fontSize: '11.5px',
+                                      color: '#1d4ed8',
+                                      textDecoration: 'none',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px'
+                                    }}
+                                  >
+                                    <Navigation size={11} /> Pickup Map
+                                  </a>
+                                  {b.estimatedFare > 0 && (
+                                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#047857' }}>
+                                      Est: {formatINR(b.estimatedFare)} ({b.estimatedKm || 0} km)
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td>{b.passengers || 1}</td>
                               <td>
@@ -1073,7 +1079,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                         type="button"
                                         onClick={() => {
                                           setFinishingBooking(b);
-                                          setFinishFare('');
+                                          setFinishFare(b.estimatedFare > 0 ? String(b.estimatedFare) : '');
                                         }}
                                         className="btn-outline"
                                         style={{ padding: '4px 9px', fontSize: '11.5px', color: '#1d4ed8' }}
@@ -1126,6 +1132,11 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
 
                           <div className="mobile-trip-route">
                             {b.pickupLocation} → {b.dropLocation}
+                            {b.estimatedFare > 0 && (
+                              <div style={{ fontSize: '12px', color: '#047857', marginTop: '3px' }}>
+                                Estimated Amount: {formatINR(b.estimatedFare)} ({b.estimatedKm || 0} km)
+                              </div>
+                            )}
                           </div>
 
                           <div className="mobile-trip-actions">
@@ -1147,7 +1158,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                   type="button"
                                   onClick={() => {
                                     setFinishingBooking(b);
-                                    setFinishFare('');
+                                    setFinishFare(b.estimatedFare > 0 ? String(b.estimatedFare) : '');
                                   }}
                                   className="btn-finish"
                                   style={{ padding: '6px 11px', fontSize: '12px', minHeight: '36px' }}

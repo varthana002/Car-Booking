@@ -16,6 +16,8 @@ const bookingSchema = new mongoose.Schema({
   hasLuggage: { type: String, default: 'No' },
   luggageDetails: { type: String, default: 'None' },
   notes: { type: String, default: '' },
+  estimatedKm: { type: Number, default: 0 },
+  estimatedFare: { type: Number, default: 0 },
   fare: { type: Number, default: 0 },
   status: { 
     type: String, 

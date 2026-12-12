@@ -32,6 +32,7 @@ async function notifyDriver(booking) {
     `Passenger: ${booking.customerName} (${booking.phone})\n` +
     `Date & Time: ${booking.travelDate} at ${booking.pickupTime}\n` +
     `Guests: ${booking.passengers || 1} | ${booking.tripType}\n` +
+    (booking.estimatedFare > 0 ? `Estimated Fare: ₹${booking.estimatedFare} (${booking.estimatedKm || 0} km)\n` : '') +
     `Route: ${booking.pickupLocation} -> ${booking.dropLocation}\n` +
     `Pickup Map: ${pickupUrl}\n` +
     `Route Map: ${routeUrl}`;
@@ -140,7 +141,11 @@ app.patch('/api/bookings/:id/status', async (req, res) => {
 // 4b. Mark Trip Finished & record revenue entry for Driver Tracker
 app.post('/api/bookings/:id/finish', async (req, res) => {
   try {
-    const fareAmount = Math.max(0, Number(req.body.fare || 0));
+    const existing = await Booking.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Booking not found' });
+    }
+    const fareAmount = Math.max(0, Number(req.body.fare ?? existing.estimatedFare ?? 0));
     const entryDate = req.body.date || new Date().toISOString().split('T')[0];
 
     const booking = await Booking.findByIdAndUpdate(
@@ -148,10 +153,6 @@ app.post('/api/bookings/:id/finish', async (req, res) => {
       { status: 'Completed', fare: fareAmount },
       { new: true }
     );
-
-    if (!booking) {
-      return res.status(404).json({ message: 'Booking not found' });
-    }
 
     let entry = null;
     if (fareAmount > 0) {

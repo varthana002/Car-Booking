@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import {
-  Car, Phone, ShieldCheck, Calendar, Clock, MapPin, Navigation,
+  Car, Phone, ShieldCheck, Calendar, MapPin,
   CheckCircle2, XCircle, Users, Briefcase,
-  Snowflake, Music, BatteryCharging, Star, ExternalLink,
+  Snowflake, Music, BatteryCharging, Star,
   Sparkles, ChevronLeft, ChevronRight, Maximize2, X, Wind,
   Bell, BadgeCheck, ClipboardList, LocateFixed, Lock, Download, Home, Sun, Moon
 } from 'lucide-react';
@@ -63,8 +63,9 @@ const initialForm = {
   travelDate: '',
   pickupTime: '09:00 AM',
   passengers: 2,
-  hasLuggage: 'Yes',
-  luggageDetails: '2 Medium Bags',
+  hasLuggage: 'No',
+  luggageDetails: 'No Luggage',
+  estimatedKm: 150,
   notes: ''
 };
 
@@ -72,16 +73,15 @@ export default function App() {
   const [activePage, setActivePage] = useState('home'); // 'home' | 'booking' | 'bookings' | 'driver'
   const [activeCarTab, setActiveCarTab] = useState('exterior');
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [estKm, setEstKm] = useState(100);
-  const [showLiveMap, setShowLiveMap] = useState(false); // Map loads only when clicked so page never hangs
-  const [expandedMapId, setExpandedMapId] = useState(null);
+  const [estKm, setEstKm] = useState(150);
+  const [estLuggage, setEstLuggage] = useState('No');
   const [installPrompt, setInstallPrompt] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem('naveen_theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('naveen_screen_theme') || 'light');
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('naveen_theme', theme);
+    localStorage.setItem('naveen_screen_theme', theme);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#ffffff' : '#06080d');
   }, [theme]);
@@ -205,13 +205,29 @@ export default function App() {
     );
   };
 
+  const perKmRate = formData.hasLuggage === 'Yes' ? 17 : 14;
+  const bookingKm = Math.max(1, Number(formData.estimatedKm || 0));
+  const calculatedFare =
+    formData.tripType === 'One Day Car'
+      ? (formData.hasLuggage === 'Yes' ? 4000 + bookingKm * 3 : 4000)
+      : bookingKm * perKmRate;
+
+  const homeEstimatorRate = estLuggage === 'Yes' ? 17 : 14;
+  const homeEstimatorFare = Math.max(1, Number(estKm || 0)) * homeEstimatorRate;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setSubmitting(true);
 
     try {
-      const res = await axios.post(API_URL, { ...formData, status: 'Confirmed' }, { timeout: 8000 });
+      const payload = {
+        ...formData,
+        estimatedKm: bookingKm,
+        estimatedFare: calculatedFare,
+        status: 'Confirmed'
+      };
+      const res = await axios.post(API_URL, payload, { timeout: 8000 });
       const confirmedName = res.data.customerName || formData.customerName;
       setBookingSuccess(res.data);
       setIsDateAvailable(false);
@@ -231,16 +247,7 @@ export default function App() {
     }
   };
 
-  // Google Maps Embed & Navigation Links
-  const getMapEmbedUrl = (pickup, drop) => {
-    const p = encodeURIComponent(pickup || 'Erode, Tamil Nadu');
-    const d = encodeURIComponent(drop || '');
-    if (pickup && drop) {
-      return `https://maps.google.com/maps?saddr=${p}&daddr=${d}&output=embed`;
-    }
-    return `https://maps.google.com/maps?q=${p}&output=embed`;
-  };
-
+  // Google Maps Navigation Links for Driver Notification Only
   const getGoogleMapsPickupUrl = (pickup) => {
     const dest = encodeURIComponent(pickup || 'Erode');
     return `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
@@ -260,6 +267,7 @@ export default function App() {
       `• Passenger: ${data.customerName}\n` +
       `• Phone: ${data.phone}\n` +
       `• Trip: ${data.tripType}\n` +
+      `• Distance: ${data.estimatedKm || 0} km | Est. Fare: ₹${Number(data.estimatedFare || 0).toLocaleString('en-IN')}\n` +
       `• Date & Time: ${data.travelDate} at ${formatTime12h(data.pickupTime)}\n` +
       `• Guests: ${data.passengers} | Luggage: ${data.hasLuggage} (${data.luggageDetails})\n` +
       `• Pickup: ${data.pickupLocation}\n` +
@@ -622,7 +630,8 @@ export default function App() {
                 <h3>Outstation Trip</h3>
                 <div className="price-tag">₹14 / km</div>
                 <p style={{ fontSize: '13px', color: 'var(--ink-700)', lineHeight: 1.65 }}>
-                  • ₹14 per kilometer<br />
+                  • ₹14 per km (Without Luggage)<br />
+                  • ₹17 per km (With Luggage: +₹3/km)<br />
                   • Toll, parking &amp; state permit actuals extra
                 </p>
               </div>
@@ -640,7 +649,9 @@ export default function App() {
 
               <div className="calc-box">
                 <h3 style={{ fontSize: '16.5px', marginBottom: '6px' }}>Quick Fare Estimator</h3>
-                <p style={{ fontSize: '12px', color: '#94a3b8' }}>Enter your trip km (₹14 / km):</p>
+                <p style={{ fontSize: '12px', color: '#94a3b8' }}>
+                  Enter trip km (₹14/km normal • ₹17/km with luggage):
+                </p>
                 <input
                   type="number"
                   min="1"
@@ -660,12 +671,28 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setEstLuggage('No')}
+                    className={`km-chip ${estLuggage === 'No' ? 'active' : ''}`}
+                  >
+                    No Luggage (₹14/km)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEstLuggage('Yes')}
+                    className={`km-chip ${estLuggage === 'Yes' ? 'active' : ''}`}
+                  >
+                    With Luggage (₹17/km)
+                  </button>
+                </div>
                 <div className="digital-fare-screen">
                   <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                    Digital Fare ({estKm} km × ₹14):
+                    Digital Fare ({estKm} km × ₹{homeEstimatorRate}):
                   </span>
                   <div className="digital-fare-val">
-                    ₹{(estKm * 14).toLocaleString('en-IN')}
+                    ₹{homeEstimatorFare.toLocaleString('en-IN')}
                   </div>
                   <span style={{ fontSize: '11px', color: '#94a3b8' }}>
                     * Tolls &amp; parking actuals extra
@@ -693,8 +720,8 @@ export default function App() {
         <main>
           <section id="book-now" className="section">
             <div className="section-header centered">
-              <h2>Book Your Ride &amp; Set Pickup Location</h2>
-              <p>Enter your phone number and pickup point so the driver can call and reach you smoothly</p>
+              <h2>Book Your Ride &amp; Estimate Fare</h2>
+              <p>Enter your details, distance (km), and luggage choice to see your exact fare calculation</p>
             </div>
 
             <div className="booking-layout">
@@ -706,33 +733,8 @@ export default function App() {
                       {bookingSuccess.customerName}, your booking is confirmed!
                     </h3>
                     <p style={{ color: '#059669', fontSize: '14px', margin: '8px 0 16px' }}>
-                      Reserved for <strong>{bookingSuccess.travelDate}</strong> at <strong>{formatTime12h(bookingSuccess.pickupTime)}</strong> • <strong>{bookingSuccess.passengers} Passengers</strong>
+                      Reserved for <strong>{bookingSuccess.travelDate}</strong> at <strong>{formatTime12h(bookingSuccess.pickupTime)}</strong> • <strong>{bookingSuccess.pickupLocation} → {bookingSuccess.dropLocation}</strong>
                     </p>
-
-                    {/* Customer Call + Pickup Location Card right below */}
-                    <div className="trip-location-box" style={{ textAlign: 'left', marginBottom: '16px' }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-500)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                        Driver Pickup &amp; Contact Details
-                      </div>
-                      <div className="trip-route" style={{ marginBottom: '8px' }}>
-                        <MapPin size={16} color="#fb7185" />
-                        <span>Pickup: {bookingSuccess.pickupLocation} → Drop: {bookingSuccess.dropLocation}</span>
-                      </div>
-
-                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
-                        <a href={`tel:${bookingSuccess.phone}`} className="btn-call">
-                          <Phone size={14} /> Call {bookingSuccess.customerName} ({bookingSuccess.phone})
-                        </a>
-                        <a
-                          href={getGoogleMapsPickupUrl(bookingSuccess.pickupLocation)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn-primary"
-                        >
-                          <Navigation size={14} /> Pickup Location Map <ExternalLink size={12} />
-                        </a>
-                      </div>
-                    </div>
 
                     <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
                       <button
@@ -884,7 +886,7 @@ export default function App() {
 
                     <div className="form-row">
                       <div className="form-group">
-                        <label><Briefcase size={13} style={{ display: 'inline' }} /> Carrying Luggage?</label>
+                        <label><Briefcase size={13} style={{ display: 'inline' }} /> Carrying Luggage? (+₹3/km if Yes)</label>
                         <select
                           value={formData.hasLuggage}
                           onChange={(e) => setFormData({
@@ -893,8 +895,8 @@ export default function App() {
                             luggageDetails: e.target.value === 'No' ? 'No Luggage' : '2 Medium Bags'
                           })}
                         >
-                          <option value="Yes">Yes, carrying luggage</option>
-                          <option value="No">No luggage</option>
+                          <option value="No">No luggage (₹14 / km)</option>
+                          <option value="Yes">Yes, carrying luggage (₹17 / km)</option>
                         </select>
                       </div>
 
@@ -911,6 +913,31 @@ export default function App() {
                           </select>
                         </div>
                       )}
+                    </div>
+
+                    <div className="form-group">
+                      <label>Estimated Distance (km) *</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="5"
+                        required
+                        placeholder="e.g., 150"
+                        value={formData.estimatedKm}
+                        onChange={(e) => setFormData({ ...formData, estimatedKm: Math.max(1, Number(e.target.value)) })}
+                      />
+                      <div className="km-presets" style={{ marginTop: '8px' }}>
+                        {[50, 100, 150, 250].map((km) => (
+                          <button
+                            type="button"
+                            key={`bk-${km}`}
+                            onClick={() => setFormData({ ...formData, estimatedKm: km })}
+                            className={`km-chip ${Number(formData.estimatedKm) === km ? 'active' : ''}`}
+                          >
+                            {km} km
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="form-row">
@@ -968,143 +995,96 @@ export default function App() {
                 )}
               </div>
 
-              <div className="card">
-                <h3 style={{ fontSize: '17px', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--ink-900)' }}>
-                  <MapPin size={18} color="#2563eb" /> Pickup &amp; Drop Route Preview
+              {/* Right Side: Live Fare Estimate & Booking Summary */}
+              <div className="calc-box">
+                <span className="tariff-tag" style={{ color: '#60a5fa' }}>Live Fare Summary</span>
+                <h3 style={{ fontSize: '18px', marginBottom: '14px', color: '#ffffff' }}>
+                  Booking Estimate Breakdown
                 </h3>
-                <p style={{ fontSize: '13px', color: 'var(--ink-500)', marginTop: '4px' }}>
-                  {formData.pickupLocation || 'Pickup'} → {formData.dropLocation || 'Destination'}
-                </p>
 
-                {showLiveMap ? (
-                  <iframe
-                    title="Route Map"
-                    className="map-frame"
-                    src={getMapEmbedUrl(formData.pickupLocation, formData.dropLocation)}
-                    loading="lazy"
-                  ></iframe>
-                ) : (
-                  <div className="map-placeholder">
-                    <MapPin size={26} color="#2563eb" style={{ margin: '0 auto 8px' }} />
-                    <p style={{ fontSize: '13px', color: 'var(--ink-500)', marginBottom: '12px' }}>
-                      Load the interactive Google Map preview when needed.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowLiveMap(true)}
-                      className="btn-outline"
-                    >
-                      Load Interactive Map Preview
-                    </button>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13.5px', color: '#cbd5e1', borderBottom: '1px solid #334155', paddingBottom: '14px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Passenger:</span>
+                    <strong style={{ color: '#ffffff' }}>{formData.customerName || '—'}</strong>
                   </div>
-                )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Date &amp; Pickup:</span>
+                    <strong style={{ color: '#ffffff' }}>
+                      {formData.travelDate || '—'} • {formatTime12h(formData.pickupTime)}
+                    </strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Route:</span>
+                    <strong style={{ color: '#ffffff', textAlign: 'right' }}>
+                      {formData.pickupLocation || 'Pickup'} → {formData.dropLocation || 'Drop'}
+                    </strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Distance:</span>
+                    <strong style={{ color: '#ffffff' }}>{bookingKm} km</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Luggage Charge:</span>
+                    <strong style={{ color: formData.hasLuggage === 'Yes' ? '#fbbf24' : '#34d399' }}>
+                      {formData.hasLuggage === 'Yes' ? 'Yes (+₹3 / km)' : 'No (+₹0)'}
+                    </strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ color: '#94a3b8' }}>Rate Applied:</span>
+                    <strong style={{ color: '#60a5fa' }}>
+                      {formData.tripType === 'One Day Car' ? '₹4,000 Base' : `₹${perKmRate} / km`}
+                    </strong>
+                  </div>
+                </div>
 
-                <a
-                  href={getGoogleMapsDirectionsUrl(formData.pickupLocation, formData.dropLocation)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn-gmap"
-                >
-                  <Navigation size={15} /> Open Directions in Google Maps
-                </a>
+                <div className="digital-fare-screen">
+                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                    {formData.tripType === 'One Day Car'
+                      ? `One Day Car${formData.hasLuggage === 'Yes' ? ` + Luggage (${bookingKm} km × ₹3)` : ''}:`
+                      : `${bookingKm} km × ₹${perKmRate} (${formData.hasLuggage === 'Yes' ? '₹14 + ₹3 Luggage' : 'Standard ₹14'}):`}
+                  </span>
+                  <div className="digital-fare-val">
+                    ₹{calculatedFare.toLocaleString('en-IN')}
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                    * Final trip amount is sent directly to the Driver Portal
+                  </span>
+                </div>
               </div>
             </div>
           </section>
         </main>
       )}
 
-      {/* BOOKING LIST PAGE (Confirmed Bookings Only — Read-Only for Customers) */}
+      {/* BOOKING LIST PAGE (Customer Name & Pickup → Drop Only — No Google Maps, No Fare Exposed) */}
       {activePage === 'bookings' && (
-        <section className="section" style={{ maxWidth: '980px' }}>
+        <section className="section" style={{ maxWidth: '860px' }}>
           <div className="section-header">
             <h2>Booking List ({bookingList.length})</h2>
-            <p>Confirmed rides with passenger details, pickup point, and Google Maps link</p>
+            <p>Confirmed rides showing passenger name, pickup location, and drop location</p>
           </div>
 
           {bookingList.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', color: 'var(--ink-500)' }}>
-              No confirmed bookings yet. New bookings appear here immediately.
+              No confirmed bookings yet.
             </div>
           ) : (
             bookingList.map((b) => (
               <div key={b._id} className="trip-card">
                 <div className="trip-card-header">
                   <div>
-                    <div>
-                      <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
-                      <span className={`badge-status badge-${b.status === 'Completed' ? 'Completed' : 'Confirmed'}`}>
-                        {b.status === 'Completed' ? 'Trip Finished' : 'Confirmed'}
-                      </span>
-                      {b.status === 'Completed' && b.fare > 0 && (
-                        <span style={{ marginLeft: '10px', fontSize: '13px', fontWeight: 700, color: '#059669' }}>
-                          ₹{Number(b.fare).toLocaleString('en-IN')} Earned
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="trip-meta-list">
-                      <span><Users size={15} color="#94a3b8" /> <strong>{b.passengers || 1}</strong> Passengers</span>
-                      <span><Calendar size={15} color="#94a3b8" /> {b.travelDate}</span>
-                      <span><Clock size={15} color="#94a3b8" /> {formatTime12h(b.pickupTime)}</span>
-                      <span><Briefcase size={15} color="#94a3b8" /> {b.tripType}</span>
-                    </div>
-                  </div>
-
-                  <div className="trip-actions">
-                    {/* Direct Call Customer Button */}
-                    <a href={`tel:${b.phone}`} className="btn-call">
-                      <Phone size={14} /> Call {b.phone}
-                    </a>
+                    <strong style={{ fontSize: '18.5px', color: 'var(--ink-900)' }}>{b.customerName}</strong>
+                    <span className={`badge-status badge-${b.status === 'Completed' ? 'Completed' : 'Confirmed'}`}>
+                      {b.status === 'Completed' ? 'Trip Finished' : 'Confirmed'}
+                    </span>
                   </div>
                 </div>
 
-                {/* Customer Pickup Location & Map Section right below */}
-                <div className="trip-location-box">
-                  <div className="trip-location-top">
-                    <div className="trip-route">
-                      <MapPin size={16} color="#fb7185" />
-                      <span>{b.pickupLocation} → {b.dropLocation}</span>
-                    </div>
-
-                    <div className="trip-actions">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedMapId(expandedMapId === b._id ? null : b._id)}
-                        className="btn-outline"
-                      >
-                        <MapPin size={14} />
-                        {expandedMapId === b._id ? 'Hide Location Map' : 'Show Pickup Map'}
-                      </button>
-
-                      <a
-                        href={getGoogleMapsPickupUrl(b.pickupLocation)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-outline"
-                      >
-                        <Navigation size={14} /> Navigate to Pickup
-                      </a>
-
-                      <a
-                        href={getGoogleMapsDirectionsUrl(b.pickupLocation, b.dropLocation)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-primary"
-                      >
-                        <ExternalLink size={14} /> Google Maps Route
-                      </a>
-                    </div>
+                <div className="trip-location-box" style={{ marginTop: '12px' }}>
+                  <div className="trip-route">
+                    <MapPin size={16} color="#059669" />
+                    <span>{b.pickupLocation} → {b.dropLocation}</span>
                   </div>
-
-                  {expandedMapId === b._id && (
-                    <iframe
-                      title={`Pickup-Map-${b._id}`}
-                      className="map-frame"
-                      style={{ height: '240px', marginTop: '12px', marginBottom: 0 }}
-                      src={getMapEmbedUrl(b.pickupLocation, b.dropLocation)}
-                      loading="lazy"
-                    ></iframe>
-                  )}
                 </div>
               </div>
             ))
