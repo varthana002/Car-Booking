@@ -12,6 +12,7 @@ const BOOKINGS_API = `${API_BASE}/bookings`;
 const ENTRIES_API = `${API_BASE}/driver-entries`;
 const DRIVER_PIN = '1234';
 const DRIVER_NAME = 'Naveen';
+const DRIVER_PHONE = '9626105881';
 const DRIVER_EMAIL = 'naveen.travels@gmail.com';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -483,7 +484,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
           </div>
           <h2 style={{ fontSize: '21px', fontWeight: 700, color: '#0f172a' }}>Driver Portal Login</h2>
           <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            {DRIVER_EMAIL} • Enter your 4-digit Driver PIN
+            {DRIVER_PHONE} • Enter your 4-digit Driver PIN
           </p>
 
           <input
@@ -556,7 +557,13 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
               <img src="/driver.jpg" alt={DRIVER_NAME} />
               <div>
                 <div className="driver-profile-name">{DRIVER_NAME}</div>
-                <div className="driver-profile-email">{DRIVER_EMAIL}</div>
+                <div className="driver-profile-email">
+                  <a href={`tel:+91${DRIVER_PHONE}`} style={{ color: '#047857', textDecoration: 'none', fontWeight: 600 }}>
+                    {DRIVER_PHONE}
+                  </a>
+                  {' • '}
+                  {DRIVER_EMAIL}
+                </div>
               </div>
             </div>
 
@@ -581,22 +588,24 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
             <p>Stay on top of passenger pickups, monitor monthly revenue, and track expenses.</p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <label style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Week:</label>
-            <input
-              type="date"
-              value={selectedWeekDate}
-              onChange={(e) => setSelectedWeekDate(e.target.value)}
-              style={{ width: 'auto', padding: '7px 10px', fontSize: '13px' }}
-              title="Select any day in the week to inspect 7-day totals"
-            />
-            <label style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>Month:</label>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              style={{ width: 'auto', padding: '7px 10px', fontSize: '13px' }}
-            />
+          <div className="driver-date-filters">
+            <div className="driver-filter-item">
+              <label>Week</label>
+              <input
+                type="date"
+                value={selectedWeekDate}
+                onChange={(e) => setSelectedWeekDate(e.target.value)}
+                title="Select any day in the week to inspect 7-day totals"
+              />
+            </div>
+            <div className="driver-filter-item">
+              <label>Month</label>
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(e.target.value)}
+              />
+            </div>
           </div>
         </div>
 
@@ -935,6 +944,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                     </form>
                   )}
 
+                  {/* DESKTOP TABLE */}
                   <div className="trips-table-wrap">
                     <table className="trips-table">
                       <thead>
@@ -1041,6 +1051,78 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                         )}
                       </tbody>
                     </table>
+                  </div>
+
+                  {/* MOBILE ANDROID APP TRIP CARDS */}
+                  <div className="mobile-trip-list">
+                    {filteredTrips.length === 0 ? (
+                      <div style={{ textAlign: 'center', color: '#64748b', padding: '20px', fontSize: '13px' }}>
+                        No matching trips found.
+                      </div>
+                    ) : (
+                      filteredTrips.map((b) => (
+                        <div key={`m-${b._id}`} className="mobile-trip-item">
+                          <div className="mobile-trip-top">
+                            <div>
+                              <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{b.customerName}</div>
+                              <div style={{ fontSize: '12px', color: '#64748b' }}>
+                                {b.travelDate} • {formatTime12h(b.pickupTime)} • {b.passengers || 1} Guests
+                              </div>
+                            </div>
+                            <span className="status-dot-pill">
+                              <span className={`status-dot dot-${b.status}`} />
+                              {b.status === 'Completed'
+                                ? `Trip Finished${b.fare > 0 ? ` (${formatINR(b.fare)})` : ''}`
+                                : b.status === 'Pending'
+                                  ? 'Confirmed'
+                                  : b.status}
+                            </span>
+                          </div>
+
+                          <div className="mobile-trip-route">
+                            {b.pickupLocation} → {b.dropLocation}
+                          </div>
+
+                          <div className="mobile-trip-actions">
+                            <a href={`tel:${b.phone}`} className="btn-call" style={{ padding: '6px 12px', fontSize: '12px', minHeight: '36px' }}>
+                              <Phone size={13} /> {b.phone}
+                            </a>
+                            <a
+                              href={getPickupUrl(b.pickupLocation)}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="btn-outline"
+                              style={{ padding: '6px 10px', fontSize: '12px', minHeight: '36px' }}
+                            >
+                              <Navigation size={13} /> Pickup Map
+                            </a>
+                            {(b.status === 'Confirmed' || b.status === 'Pending') && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFinishingBooking(b);
+                                    setFinishFare('');
+                                  }}
+                                  className="btn-finish"
+                                  style={{ padding: '6px 11px', fontSize: '12px', minHeight: '36px' }}
+                                >
+                                  <CheckCircle2 size={13} /> Trip Finished
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleBookingAction(b, 'Cancelled')}
+                                  className="btn-outline"
+                                  style={{ padding: '6px 10px', fontSize: '12px', color: '#be123c', minHeight: '36px' }}
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}

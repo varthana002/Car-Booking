@@ -2003,3 +2003,210 @@ html, body {
     max-width: none;
   }
 }
+
+
+/* Driver Date Filters & Mobile Trip Cards */
+.driver-date-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.driver-filter-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.driver-filter-item label {
+  margin: 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.driver-filter-item input {
+  width: auto;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.mobile-trip-list {
+  display: none;
+}
+
+.mobile-trip-item {
+  background: #f8f9fb;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+
+.mobile-trip-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.mobile-trip-route {
+  margin: 8px 0 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.mobile-trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+/* Mobile Android App Layout for Driver Portal */
+@media (max-width: 768px) {
+  .driver-login-wrap {
+    margin: 28px auto;
+    padding: 0 14px;
+  }
+
+  .driver-shell-bg {
+    padding: 8px 8px 18px;
+    min-height: auto;
+  }
+
+  .driver-shell {
+    border-radius: 16px;
+    padding: 14px 12px 18px;
+  }
+
+  .driver-topbar {
+    gap: 10px;
+    padding-bottom: 12px;
+  }
+
+  .driver-pill-nav {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border-radius: 12px;
+  }
+
+  .driver-pill-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+    text-align: center;
+    border-radius: 9px;
+  }
+
+  .driver-profile-chip {
+    padding: 4px 10px 4px 5px;
+  }
+
+  .driver-profile-email {
+    font-size: 10px;
+  }
+
+  .driver-rail {
+    display: none;
+  }
+
+  .driver-greeting-row {
+    margin: 14px 0 12px;
+    gap: 10px;
+  }
+
+  .driver-greeting-row h1 {
+    font-size: 20px;
+  }
+
+  .driver-date-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .driver-filter-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .driver-filter-item input {
+    width: 100%;
+    font-size: 13.5px;
+    min-height: 38px;
+    padding: 6px 8px;
+  }
+
+  .driver-top-grid,
+  .driver-bottom-grid {
+    gap: 12px;
+  }
+
+  .dash-card {
+    border-radius: 14px;
+    padding: 14px;
+  }
+
+  .dash-car-split {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .dash-car-img {
+    height: 165px;
+  }
+
+  .dash-car-side-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .dash-side-box {
+    padding: 9px 10px;
+  }
+
+  .dash-side-val {
+    font-size: 18px;
+  }
+
+  .kpi-grid-2x2 {
+    gap: 10px;
+  }
+
+  .kpi-tile {
+    padding: 12px;
+    min-height: 94px;
+    border-radius: 14px;
+  }
+
+  .kpi-tile-top {
+    font-size: 11.5px;
+  }
+
+  .kpi-tile-val {
+    font-size: 18.5px;
+    margin: 6px 0 2px;
+  }
+
+  .kpi-tile-sub {
+    font-size: 10.5px;
+  }
+
+  .trips-table-wrap {
+    display: none;
+  }
+
+  .mobile-trip-list {
+    display: block;
+  }
+
+  .trips-search-box {
+    max-width: none;
+    width: 100%;
+  }
+}

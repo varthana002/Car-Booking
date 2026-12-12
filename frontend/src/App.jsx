@@ -14,6 +14,7 @@ import './App.css';
 const API_BASE = getApiBase();
 const API_URL = `${API_BASE}/bookings`;
 const DRIVER_ENTRIES_URL = `${API_BASE}/driver-entries`;
+const OWNER_PHONE_DISPLAY = '9626105881';
 const OWNER_WHATSAPP = '919626105881'; // உங்கள் சகோதரரின் WhatsApp நம்பர்
 
 // Driver portrait saved locally in frontend/public/driver.jpg
@@ -458,6 +459,21 @@ export default function App() {
                       <p style={{ fontSize: '13px', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '5px', marginTop: '3px' }}>
                         <Star size={14} fill="#f59e0b" color="#f59e0b" /> Commercial Transport Licensed Driver
                       </p>
+                      <a
+                        href={`tel:+${OWNER_WHATSAPP}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          marginTop: '6px',
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: '#34d399',
+                          textDecoration: 'none'
+                        }}
+                      >
+                        <Phone size={13} /> +91 {OWNER_PHONE_DISPLAY}
+                      </a>
                     </div>
                   </div>
 
@@ -823,7 +839,7 @@ export default function App() {
                         <input
                           type="tel"
                           required
-                          placeholder="e.g., 9876543210"
+                          placeholder="Enter 10-digit mobile number"
                           value={formData.phone}
                           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         />
