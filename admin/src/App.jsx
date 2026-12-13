@@ -3,7 +3,7 @@ import axios from 'axios';
 import {
   Lock, LogOut, Search, Phone, Navigation, Users,
   TrendingUp, TrendingDown, LayoutGrid, ClipboardList, Wallet,
-  Plus, Trash2, CheckCircle2, ShieldCheck, Bell, Download, RefreshCw
+  Plus, Trash2, CheckCircle2, ShieldCheck, Bell, Download, RefreshCw, MessageSquare
 } from 'lucide-react';
 import { formatTime12h, getApiBase } from './timeUtils';
 import './App.css';
@@ -360,6 +360,19 @@ export default function App() {
     }
   };
 
+  const handleTestDriverSms = async () => {
+    try {
+      const res = await axios.post(`${API_BASE}/admin/test-sms`, {}, { headers: authHeaders(), timeout: 12000 });
+      showNotification(res.data?.message || `Test SMS sent to ${DRIVER_PHONE}!`, 'success');
+    } catch (err) {
+      handleAuthFailure(err);
+      showNotification(
+        err.response?.data?.message || 'Unable to send test SMS. Check Render SMS API key.',
+        'danger'
+      );
+    }
+  };
+
   const handleAddEntry = async (e) => {
     e.preventDefault();
     if (!entryForm.title.trim() || !entryForm.amount) return;
@@ -664,6 +677,10 @@ export default function App() {
 
             <button type="button" onClick={() => fetchAllData(false)} className="btn-outline" title="Refresh bookings">
               <RefreshCw size={14} /> Refresh
+            </button>
+
+            <button type="button" onClick={handleTestDriverSms} className="btn-outline" title="Test direct SMS to driver phone">
+              <MessageSquare size={14} /> Test SMS
             </button>
 
             <button type="button" onClick={requestAlertsPermission} className="btn-outline">

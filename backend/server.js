@@ -121,11 +121,13 @@ function tokensEqual(a, b) {
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
-async function notifyDriver(booking) {
+async function notifyDriver(booking, isUpdate = false) {
   const pickupUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(booking.pickupLocation)}&travelmode=driving`;
   const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(booking.pickupLocation)}&destination=${encodeURIComponent(booking.dropLocation)}&travelmode=driving`;
+  const heading = isUpdate ? 'Updated Swift Dzire Booking!' : 'New Swift Dzire Booking!';
+  const farePart = booking.estimatedFare > 0 ? ` | Est: Rs.${booking.estimatedFare} (${booking.estimatedKm || 0}km)` : '';
   const msg =
-    `New Swift Dzire Booking!\n` +
+    `${heading}\n` +
     `Passenger: ${booking.customerName} (${booking.phone})\n` +
     `Date & Time: ${booking.travelDate} at ${booking.pickupTime}\n` +
     `Guests: ${booking.passengers || 1} | ${booking.tripType}\n` +
@@ -134,40 +136,85 @@ async function notifyDriver(booking) {
     `Pickup Map: ${pickupUrl}\n` +
     `Route Map: ${routeUrl}`;
 
+  const smsText =
+    `${isUpdate ? 'Updated' : 'New'} Booking: ${booking.customerName} (${booking.phone}), ` +
+    `${booking.travelDate} ${booking.pickupTime}, ${booking.pickupLocation} to ${booking.dropLocation}${farePart}. ` +
+    `Map: ${pickupUrl}`;
+
+  const sentChannels = [];
+
   // Option A: Free CallMeBot WhatsApp alert to driver phone
   if (process.env.CALLMEBOT_API_KEY) {
     const url = `https://api.callmebot.com/whatsapp.php?phone=${DRIVER_PHONE}&text=${encodeURIComponent(msg)}&apikey=${encodeURIComponent(process.env.CALLMEBOT_API_KEY)}`;
-    await fetch(url).catch((err) => console.error('CallMeBot notify error:', err.message));
+    const r = await fetch(url).catch((err) => {
+      console.error('CallMeBot notify error:', err.message);
+      return null;
+    });
+    if (r?.ok) sentChannels.push('WhatsApp (CallMeBot)');
   }
 
-  // Option B: Fast2SMS (India SMS gateway)
+  // Option B: Fast2SMS (India SMS gateway — delivers straight to driver Messages inbox)
   if (process.env.FAST2SMS_API_KEY) {
     const mobile10 = DRIVER_PHONE.replace(/^91/, '');
-    const smsText = `New Booking: ${booking.customerName} (${booking.phone}), ${booking.travelDate} ${booking.pickupTime}, ${booking.pickupLocation} to ${booking.dropLocation}. Map: ${pickupUrl}`;
-    await fetch('https://www.fast2sms.com/dev/bulkV2', {
+    const r = await fetch('https://www.fast2sms.com/dev/bulkV2', {
       method: 'POST',
       headers: {
         authorization: process.env.FAST2SMS_API_KEY,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ route: 'q', message: smsText, numbers: mobile10 })
-    }).catch((err) => console.error('Fast2SMS notify error:', err.message));
+    }).catch((err) => {
+      console.error('Fast2SMS notify error:', err.message);
+      return null;
+    });
+    if (r?.ok) sentChannels.push('SMS (Fast2SMS)');
   }
 
-  // Option C: Custom Webhook (Zapier / n8n / Twilio bridge)
+  // Option C: Twilio SMS (delivers straight to driver Messages inbox)
+  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
+    const toNumber = DRIVER_PHONE.startsWith('+') ? DRIVER_PHONE : `+${DRIVER_PHONE}`;
+    const authHeader = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+    const body = new URLSearchParams({
+      To: toNumber,
+      From: process.env.TWILIO_FROM_NUMBER,
+      Body: smsText
+    });
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      body
+    }).catch((err) => {
+      console.error('Twilio SMS error:', err.message);
+      return null;
+    });
+    if (r?.ok) sentChannels.push('SMS (Twilio)');
+  }
+
+  // Option D: Custom Webhook (Zapier / n8n / Android SMS forwarder)
   if (process.env.WEBHOOK_NOTIFY_URL) {
-    await fetch(process.env.WEBHOOK_NOTIFY_URL, {
+    const r = await fetch(process.env.WEBHOOK_NOTIFY_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         driverPhone: DRIVER_PHONE,
+        isUpdate,
         message: msg,
+        smsText,
         pickupUrl,
         routeUrl,
         booking
       })
-    }).catch((err) => console.error('Webhook notify error:', err.message));
+    }).catch((err) => {
+      console.error('Webhook notify error:', err.message);
+      return null;
+    });
+    if (r?.ok) sentChannels.push('Webhook');
   }
+
+  return sentChannels;
 }
 
 // 0. Admin Portal Login (Driver / Admin only)
@@ -177,6 +224,46 @@ app.post('/api/admin/login', (req, res) => {
     return res.status(401).json({ message: 'Invalid Admin PIN.' });
   }
   return res.json({ token: createAdminToken() });
+});
+
+// 0b. Test Direct SMS / Driver Message Delivery (Admin Portal Only)
+app.post('/api/admin/test-sms', requireAdmin, async (req, res) => {
+  const hasAnyGateway = Boolean(
+    process.env.FAST2SMS_API_KEY ||
+    (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) ||
+    process.env.CALLMEBOT_API_KEY ||
+    process.env.WEBHOOK_NOTIFY_URL
+  );
+  if (!hasAnyGateway) {
+    return res.status(400).json({
+      message: 'No SMS/WhatsApp gateway key configured yet. Add FAST2SMS_API_KEY (or TWILIO_* / CALLMEBOT_API_KEY) in Render Environment Variables.'
+    });
+  }
+
+  const sampleBooking = {
+    customerName: 'Test Customer',
+    phone: DRIVER_PHONE.replace(/^91/, ''),
+    travelDate: new Date().toISOString().split('T')[0],
+    pickupTime: '09:00 AM',
+    passengers: 2,
+    tripType: 'Outstation',
+    estimatedKm: 50,
+    estimatedFare: 700,
+    pickupLocation: 'Erode Bus Stand',
+    dropLocation: 'Salem'
+  };
+
+  const sentChannels = await notifyDriver(sampleBooking, false);
+  if (sentChannels.length === 0) {
+    return res.status(502).json({
+      message: 'SMS/WhatsApp gateway key is present, but delivery failed. Check your API key or Render logs.'
+    });
+  }
+  return res.json({
+    ok: true,
+    channels: sentChannels,
+    message: `Test message sent to ${DRIVER_PHONE} via ${sentChannels.join(', ')}!`
+  });
 });
 
 // 1. Check car availability for a specific date
@@ -372,7 +459,7 @@ app.put('/api/bookings/:id', async (req, res) => {
       { new: true }
     );
 
-    notifyDriver(updated).catch(() => {});
+    notifyDriver(updated, true).catch(() => {});
     return res.json(updated);
   } catch (err) {
     return res.status(400).json({ message: err.message });
