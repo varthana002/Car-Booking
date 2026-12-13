@@ -194,7 +194,7 @@ export default function App() {
   const [bookings, setBookings] = useState([]);
   const [entries, setEntries] = useState([]);
   const [tripSearch, setTripSearch] = useState('');
-  const [tripFilter, setTripFilter] = useState('All');
+  const [tripFilter, setTripFilter] = useState('Confirmed');
   const [toast, setToast] = useState(null);
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -508,6 +508,24 @@ export default function App() {
     return months;
   }, [chartMode, weekDays, entries, selectedMonth]);
 
+  const bookingCounts = useMemo(() => {
+    let active = 0;
+    let finished = 0;
+    let finishedFare = 0;
+    let cancelled = 0;
+    bookings.forEach((b) => {
+      if (b.status === 'Completed') {
+        finished += 1;
+        finishedFare += Number(b.fare || b.estimatedFare || 0);
+      } else if (b.status === 'Cancelled') {
+        cancelled += 1;
+      } else {
+        active += 1;
+      }
+    });
+    return { active, finished, finishedFare, cancelled, all: bookings.length };
+  }, [bookings]);
+
   const filteredTrips = useMemo(() => {
     const q = tripSearch.trim().toLowerCase();
     return bookings.filter((b) => {
@@ -606,10 +624,13 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('trips')}
+              onClick={() => {
+                setTab('trips');
+                setTripFilter('Confirmed');
+              }}
               className={`driver-pill-btn ${tab === 'trips' ? 'active' : ''}`}
             >
-              Booking List ({bookings.length})
+              Booking List ({bookingCounts.active})
             </button>
             <button
               type="button"
@@ -921,9 +942,21 @@ export default function App() {
                 <div className="dash-card">
                   <div className="trips-toolbar">
                     <div>
-                      <h3 style={{ fontSize: '16px', fontWeight: 700 }}>Booking List</h3>
+                      <h3 style={{ fontSize: '16px', fontWeight: 700 }}>
+                        {tripFilter === 'Confirmed'
+                          ? 'Booking List (Active)'
+                          : tripFilter === 'Completed'
+                            ? 'Booking Finished'
+                            : tripFilter === 'Cancelled'
+                              ? 'Cancelled Bookings'
+                              : 'All Bookings'}
+                      </h3>
                       <p style={{ fontSize: '12px', color: '#64748b' }}>
-                        Auto-deletes after 1 month (30 days) • Call, Pickup Map, Amount &amp; Trip Finished
+                        {tripFilter === 'Completed'
+                          ? `${bookingCounts.finished} finished trips • Total collected: ${formatINR(bookingCounts.finishedFare)}`
+                          : tripFilter === 'Cancelled'
+                            ? `${bookingCounts.cancelled} cancelled bookings • Auto-deletes after 30 days`
+                            : 'Auto-deletes after 1 month (30 days) • Call, Pickup Map, Amount & Trip Finished'}
                       </p>
                     </div>
 
@@ -937,18 +970,38 @@ export default function App() {
                           onChange={(e) => setTripSearch(e.target.value)}
                         />
                       </div>
-
-                      <select
-                        value={tripFilter}
-                        onChange={(e) => setTripFilter(e.target.value)}
-                        style={{ width: 'auto', height: '36px', padding: '0 10px', fontSize: '12.5px' }}
-                      >
-                        <option value="All">All Status</option>
-                        <option value="Confirmed">Confirmed</option>
-                        <option value="Completed">Trip Finished</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
                     </div>
+                  </div>
+
+                  <div className="booking-view-tabs" role="tablist" aria-label="Booking Category">
+                    <button
+                      type="button"
+                      onClick={() => setTripFilter('Confirmed')}
+                      className={`booking-view-tab ${tripFilter === 'Confirmed' ? 'active-confirmed' : ''}`}
+                    >
+                      Booking List ({bookingCounts.active})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTripFilter('Completed')}
+                      className={`booking-view-tab ${tripFilter === 'Completed' ? 'active-finished' : ''}`}
+                    >
+                      Booking Finished ({bookingCounts.finished})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTripFilter('Cancelled')}
+                      className={`booking-view-tab ${tripFilter === 'Cancelled' ? 'active-cancelled' : ''}`}
+                    >
+                      Cancel ({bookingCounts.cancelled})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTripFilter('All')}
+                      className={`booking-view-tab ${tripFilter === 'All' ? 'active-all' : ''}`}
+                    >
+                      All ({bookingCounts.all})
+                    </button>
                   </div>
 
                   {finishingBooking && (

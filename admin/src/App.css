@@ -608,7 +608,58 @@ label {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  margin-bottom: 12px;
+}
+
+.booking-view-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 14px;
+}
+
+.booking-view-tab {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.booking-view-tab:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.booking-view-tab.active-confirmed {
+  background: #047857;
+  border-color: #047857;
+  color: #ffffff;
+}
+
+.booking-view-tab.active-finished {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+.booking-view-tab.active-cancelled {
+  background: #be123c;
+  border-color: #be123c;
+  color: #ffffff;
+}
+
+.booking-view-tab.active-all {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
 }
 
 .trips-search-box {
