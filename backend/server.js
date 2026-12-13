@@ -1,4 +1,5 @@
 require('dotenv').config();
+const crypto = require('crypto');
 const dns = require('dns');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
@@ -11,6 +12,35 @@ const DriverEntry = require('./models/DriverEntry');
 const app = express();
 app.use(cors());
 app.use(express.json());
+
+const ADMIN_PIN = process.env.ADMIN_PIN || '2629';
+const ADMIN_SECRET = process.env.ADMIN_SECRET || 'naveen-travels-admin-token-key';
+
+function createAdminToken() {
+  const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const payload = String(exp);
+  const sig = crypto.createHmac('sha256', ADMIN_SECRET).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token) {
+  if (!token || !token.includes('.')) return false;
+  const [payload, sig] = token.split('.');
+  const exp = Number(payload);
+  if (!exp || Date.now() > exp) return false;
+  const expected = crypto.createHmac('sha256', ADMIN_SECRET).update(payload).digest('hex');
+  if (sig.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+}
+
+function requireAdmin(req, res, next) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!verifyAdminToken(token)) {
+    return res.status(401).json({ message: 'Admin authentication required.' });
+  }
+  return next();
+}
 
 const MONGO_URI = process.env.MONGO_URI;
 
@@ -73,6 +103,15 @@ async function notifyDriver(booking) {
   }
 }
 
+// 0. Admin Portal Login (Driver / Admin only)
+app.post('/api/admin/login', (req, res) => {
+  const pin = String(req.body?.pin || '').trim();
+  if (pin !== ADMIN_PIN) {
+    return res.status(401).json({ message: 'Invalid Admin PIN.' });
+  }
+  return res.json({ token: createAdminToken() });
+});
+
 // 1. Check car availability for a specific date
 app.get('/api/bookings/check/:date', async (req, res) => {
   try {
@@ -110,8 +149,8 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
-// 3. Get all bookings (Owner/Driver Dashboard) — purge bookings older than 1 month (30 days)
-app.get('/api/bookings', async (req, res) => {
+// 3. Get all bookings (Admin Portal Only) — purge bookings older than 1 month (30 days)
+app.get('/api/bookings', requireAdmin, async (req, res) => {
   try {
     const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     await Booking.deleteMany({ createdAt: { $lt: oneMonthAgo } });
@@ -122,8 +161,8 @@ app.get('/api/bookings', async (req, res) => {
   }
 });
 
-// 4. Update booking status
-app.patch('/api/bookings/:id/status', async (req, res) => {
+// 4. Update booking status (Admin Portal Only)
+app.patch('/api/bookings/:id/status', requireAdmin, async (req, res) => {
   try {
     const updateData = { status: req.body.status };
     if (req.body.fare !== undefined) {
@@ -140,8 +179,8 @@ app.patch('/api/bookings/:id/status', async (req, res) => {
   }
 });
 
-// 4b. Mark Trip Finished & record revenue entry for Driver Tracker
-app.post('/api/bookings/:id/finish', async (req, res) => {
+// 4b. Mark Trip Finished & record revenue entry (Admin Portal Only)
+app.post('/api/bookings/:id/finish', requireAdmin, async (req, res) => {
   try {
     const existing = await Booking.findById(req.params.id);
     if (!existing) {
@@ -176,8 +215,8 @@ app.post('/api/bookings/:id/finish', async (req, res) => {
   }
 });
 
-// 5. Driver Revenue & Expense Ledger Endpoints
-app.get('/api/driver-entries', async (req, res) => {
+// 5. Driver Revenue & Expense Ledger Endpoints (Admin Portal Only)
+app.get('/api/driver-entries', requireAdmin, async (req, res) => {
   try {
     const entries = await DriverEntry.find().sort({ date: -1, createdAt: -1 });
     res.json(entries);
@@ -186,7 +225,7 @@ app.get('/api/driver-entries', async (req, res) => {
   }
 });
 
-app.post('/api/driver-entries', async (req, res) => {
+app.post('/api/driver-entries', requireAdmin, async (req, res) => {
   try {
     const entry = new DriverEntry(req.body);
     await entry.save();
@@ -196,7 +235,7 @@ app.post('/api/driver-entries', async (req, res) => {
   }
 });
 
-app.delete('/api/driver-entries/:id', async (req, res) => {
+app.delete('/api/driver-entries/:id', requireAdmin, async (req, res) => {
   try {
     await DriverEntry.findByIdAndDelete(req.params.id);
     res.json({ deleted: true });

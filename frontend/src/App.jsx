@@ -5,9 +5,8 @@ import {
   CheckCircle2, XCircle, Users, Briefcase,
   Snowflake, Music, BatteryCharging, Star,
   Sparkles, ChevronLeft, ChevronRight, Maximize2, X, Wind,
-  Bell, BadgeCheck, LocateFixed, Lock, Download, Home, Sun, Moon
+  Bell, BadgeCheck, LocateFixed, Download, Home, Sun, Moon
 } from 'lucide-react';
-import DriverPortal from './DriverPortal';
 import { formatTime12h, getApiBase } from './timeUtils';
 import './App.css';
 
@@ -70,7 +69,7 @@ const initialForm = {
 };
 
 export default function App() {
-  const [activePage, setActivePage] = useState('home'); // 'home' | 'booking' | 'bookings' | 'driver'
+  const [activePage, setActivePage] = useState('home'); // 'home' | 'booking'
   const [activeCarTab, setActiveCarTab] = useState('exterior');
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [estKm, setEstKm] = useState(150);
@@ -120,7 +119,6 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  const [bookings, setBookings] = useState([]);
 
   const updatePickupTimeParts = (h, m, p) => {
     setPickupHour(h);
@@ -132,27 +130,6 @@ export default function App() {
   const showNotification = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 5000);
-  }, []);
-
-  const fetchBookings = useCallback(async () => {
-    try {
-      const res = await axios.get(API_URL, { timeout: 8000 });
-      setBookings(res.data);
-    } catch (err) {
-      console.error('Fetch bookings error:', err);
-    }
-  }, [setBookings]);
-
-  useEffect(() => {
-    let active = true;
-    axios.get(API_URL, { timeout: 8000 })
-      .then((res) => {
-        if (active) setBookings(res.data);
-      })
-      .catch((err) => console.error('Initial fetch error:', err));
-    return () => {
-      active = false;
-    };
   }, []);
 
   useEffect(() => {
@@ -237,7 +214,6 @@ export default function App() {
       setPickupPeriod('AM');
       showNotification(`${confirmedName}, your booking is confirmed! Notifying driver ${OWNER_PHONE_DISPLAY}...`, 'success');
       sendWhatsAppSummary(res.data);
-      fetchBookings();
     } catch (err) {
       const msg = err.response?.data?.message || 'Booking failed. Please try again.';
       setErrorMsg(msg);
@@ -297,7 +273,7 @@ export default function App() {
         </div>
       )}
 
-      {/* NAVBAR — Home, Booking, Driver (Booking List moved into Driver Portal) */}
+      {/* NAVBAR — Customer Only: Home & Booking */}
       <header className="navbar">
         <div className="nav-container">
           <div className="brand" onClick={() => navigatePage('home')}>
@@ -322,14 +298,6 @@ export default function App() {
               className={`nav-tab-btn ${activePage === 'booking' ? 'active' : ''}`}
             >
               <Calendar size={15} /> Booking
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigatePage('driver')}
-              className={`nav-tab-btn ${activePage === 'driver' ? 'active' : ''}`}
-            >
-              <Lock size={14} /> Driver
             </button>
           </nav>
 
@@ -1032,17 +1000,7 @@ export default function App() {
         </main>
       )}
 
-      {/* DRIVER ONLY PORTAL */}
-      {activePage === 'driver' && (
-        <DriverPortal
-          bookings={bookings}
-          onRefreshBookings={fetchBookings}
-          onExitToSite={() => navigatePage('home')}
-          onNotify={showNotification}
-        />
-      )}
-
-      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Home, Booking, Driver) */}
+      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Customer Only: Home, Booking) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         <button
           type="button"
@@ -1060,15 +1018,6 @@ export default function App() {
         >
           <Calendar size={19} />
           <span>Booking</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => navigatePage('driver')}
-          className={`mobile-nav-item ${activePage === 'driver' ? 'active' : ''}`}
-        >
-          <Lock size={19} />
-          <span>Driver</span>
         </button>
       </nav>
 

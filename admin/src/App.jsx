@@ -3,24 +3,27 @@ import axios from 'axios';
 import {
   Lock, LogOut, Search, Phone, Navigation, Users,
   TrendingUp, TrendingDown, LayoutGrid, ClipboardList, Wallet,
-  Plus, Trash2, CheckCircle2, ArrowLeft, ShieldCheck, Bell
+  Plus, Trash2, CheckCircle2, ShieldCheck, Bell, Download
 } from 'lucide-react';
 import { formatTime12h, getApiBase } from './timeUtils';
+import './App.css';
 
 const API_BASE = getApiBase();
+const LOGIN_API = `${API_BASE}/admin/login`;
 const BOOKINGS_API = `${API_BASE}/bookings`;
 const ENTRIES_API = `${API_BASE}/driver-entries`;
-const DRIVER_PIN = '2629';
+
 const DRIVER_NAME = 'Naveen';
 const DRIVER_PHONE = '9626105881';
 const DRIVER_EMAIL = 'naveen.travels@gmail.com';
+const TOKEN_KEY = 'naveen_admin_token';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function getWeekDays(anchorDateStr) {
   const base = anchorDateStr ? new Date(`${anchorDateStr}T00:00:00`) : new Date();
-  const dayOfWeek = base.getDay(); // 0=Sun..6=Sat
+  const dayOfWeek = base.getDay();
   const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const monday = new Date(base);
   monday.setDate(base.getDate() + diffToMonday);
@@ -44,9 +47,7 @@ function getTimeGreeting() {
 
 function getCurrentMonthStr() {
   const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 function formatINR(val) {
@@ -55,11 +56,7 @@ function formatINR(val) {
 
 function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpense }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
-
-  const maxVal = Math.max(
-    1000,
-    ...data.map((d) => Math.max(d.revenue, d.expense))
-  );
+  const maxVal = Math.max(1000, ...data.map((d) => Math.max(d.revenue, d.expense)));
 
   const chartW = 460;
   const chartH = 190;
@@ -73,14 +70,8 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
   const barW = Math.min(14, Math.max(7, stepX * 0.24));
 
   const yPos = (v) => padT + plotH - (v / maxVal) * plotH;
-
-  const revPoints = data
-    .map((d, i) => `${padL + i * stepX + stepX / 2},${yPos(d.revenue)}`)
-    .join(' ');
-  const expPoints = data
-    .map((d, i) => `${padL + i * stepX + stepX / 2},${yPos(d.expense)}`)
-    .join(' ');
-
+  const revPoints = data.map((d, i) => `${padL + i * stepX + stepX / 2},${yPos(d.revenue)}`).join(' ');
+  const expPoints = data.map((d, i) => `${padL + i * stepX + stepX / 2},${yPos(d.expense)}`).join(' ');
   const activeItem = hoveredIdx !== null ? data[hoveredIdx] : null;
 
   return (
@@ -150,8 +141,6 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
             const cx = padL + i * stepX + stepX / 2;
             const revH = Math.max(2, (d.revenue / maxVal) * plotH);
             const expH = Math.max(2, (d.expense / maxVal) * plotH);
-            const isHovered = hoveredIdx === i;
-
             return (
               <g
                 key={d.label}
@@ -159,32 +148,8 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
                 onMouseLeave={() => setHoveredIdx(null)}
                 style={{ cursor: 'pointer' }}
               >
-                {isHovered && (
-                  <rect
-                    x={padL + i * stepX + 2}
-                    y={padT}
-                    width={Math.max(4, stepX - 4)}
-                    height={plotH}
-                    fill="rgba(15, 23, 42, 0.04)"
-                    rx="4"
-                  />
-                )}
-                <rect
-                  x={cx - barW - 1.5}
-                  y={padT + plotH - revH}
-                  width={barW}
-                  height={revH}
-                  rx="3"
-                  fill={d.revenue > 0 ? '#10b981' : '#d1fae5'}
-                />
-                <rect
-                  x={cx + 1.5}
-                  y={padT + plotH - expH}
-                  width={barW}
-                  height={expH}
-                  rx="3"
-                  fill={d.expense > 0 ? '#ef4444' : '#fee2e2'}
-                />
+                <rect x={cx - barW - 1.5} y={padT + plotH - revH} width={barW} height={revH} rx="3" fill={d.revenue > 0 ? '#10b981' : '#d1fae5'} />
+                <rect x={cx + 1.5} y={padT + plotH - expH} width={barW} height={expH} rx="3" fill={d.expense > 0 ? '#ef4444' : '#fee2e2'} />
                 <text x={cx} y={chartH - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill="#475569">
                   {d.label}
                 </text>
@@ -194,7 +159,6 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
 
           <polyline fill="none" stroke="#059669" strokeWidth="2" strokeLinejoin="round" points={revPoints} />
           <polyline fill="none" stroke="#dc2626" strokeWidth="2" strokeLinejoin="round" strokeDasharray="4 3" points={expPoints} />
-
           {data.map((d, i) => {
             const cx = padL + i * stepX + stepX / 2;
             return (
@@ -210,57 +174,24 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
   );
 }
 
-export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite, onNotify }) {
+export default function App() {
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
   const [pinInput, setPinInput] = useState('');
-  const [isAuth, setIsAuth] = useState(false);
-  const [tab, setTab] = useState('overview'); // 'overview' | 'trips' | 'ledger'
-  const [chartMode, setChartMode] = useState('weekly'); // 'weekly' | 'monthly'
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [tab, setTab] = useState('overview');
+  const [chartMode, setChartMode] = useState('weekly');
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthStr);
   const [selectedWeekDate, setSelectedWeekDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [finishingBooking, setFinishingBooking] = useState(null);
   const [finishFare, setFinishFare] = useState('');
 
+  const [bookings, setBookings] = useState([]);
   const [entries, setEntries] = useState([]);
   const [tripSearch, setTripSearch] = useState('');
   const [tripFilter, setTripFilter] = useState('All');
-  const seenIdsRef = useRef(new Set(bookings.map((b) => b._id)));
-
-  const requestAlertsPermission = async () => {
-    if (!('Notification' in window)) {
-      onNotify('Browser notifications not supported on this device.', 'info');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    if (perm === 'granted') {
-      onNotify(`Live booking alerts enabled for ${DRIVER_PHONE}!`, 'success');
-    }
-  };
-
-  // Detect newly arrived bookings while Driver Portal is open & poll every 20s
-  useEffect(() => {
-    if (!isAuth) return;
-    bookings.forEach((b) => {
-      if (!seenIdsRef.current.has(b._id)) {
-        seenIdsRef.current.add(b._id);
-        const alertMsg = `New Booking: ${b.customerName} (${b.pickupLocation} → ${b.dropLocation})`;
-        onNotify(alertMsg, 'success');
-        if ('Notification' in window && Notification.permission === 'granted') {
-          new Notification('Naveen Travels — New Booking', {
-            body: `${b.customerName} (${b.phone}) • ${b.pickupLocation} → ${b.dropLocation}`,
-            icon: '/icon-192.png'
-          });
-        }
-      }
-    });
-  }, [bookings, isAuth, onNotify]);
-
-  useEffect(() => {
-    if (!isAuth) return;
-    const timer = setInterval(() => {
-      onRefreshBookings();
-    }, 20000);
-    return () => clearInterval(timer);
-  }, [isAuth, onRefreshBookings]);
+  const [toast, setToast] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(null);
 
   const [entryForm, setEntryForm] = useState({
     type: 'revenue',
@@ -270,37 +201,133 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
     date: new Date().toISOString().split('T')[0]
   });
   const [savingEntry, setSavingEntry] = useState(false);
+  const seenIdsRef = useRef(new Set());
 
-  const fetchEntries = useCallback(async () => {
-    try {
-      const res = await axios.get(ENTRIES_API, { timeout: 3000 });
-      setEntries(res.data);
-    } catch (err) {
-      console.error('Fetch driver entries error:', err);
-    }
+  const showNotification = useCallback((message, type = 'success') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 5000);
   }, []);
 
   useEffect(() => {
-    if (!isAuth) return;
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    const res = await installPrompt.userChoice;
+    if (res.outcome === 'accepted') {
+      setInstallPrompt(null);
+      showNotification('Naveen Travels Admin App installed!', 'success');
+    }
+  };
+
+  const authHeaders = useCallback(() => ({ Authorization: `Bearer ${token}` }), [token]);
+
+  const handleAuthFailure = useCallback((err) => {
+    if (err?.response?.status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      setToken('');
+      showNotification('Session expired. Please login again.', 'danger');
+    }
+  }, [showNotification]);
+
+  const fetchAllData = useCallback(async (markSeen = false) => {
+    if (!token) return;
+    try {
+      const [bRes, eRes] = await Promise.all([
+        axios.get(BOOKINGS_API, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 }),
+        axios.get(ENTRIES_API, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 })
+      ]);
+      if (markSeen) {
+        seenIdsRef.current = new Set(bRes.data.map((b) => b._id));
+      }
+      setBookings(bRes.data);
+      setEntries(eRes.data);
+    } catch (err) {
+      handleAuthFailure(err);
+    }
+  }, [token, handleAuthFailure]);
+
+  useEffect(() => {
+    if (!token) return;
     let active = true;
-    axios.get(ENTRIES_API, { timeout: 3000 })
-      .then((res) => {
-        if (active) setEntries(res.data);
+    Promise.all([
+      axios.get(BOOKINGS_API, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 }),
+      axios.get(ENTRIES_API, { headers: { Authorization: `Bearer ${token}` }, timeout: 10000 })
+    ])
+      .then(([bRes, eRes]) => {
+        if (!active) return;
+        seenIdsRef.current = new Set(bRes.data.map((b) => b._id));
+        setBookings(bRes.data);
+        setEntries(eRes.data);
       })
-      .catch((err) => console.error('Initial entries fetch error:', err));
+      .catch((err) => {
+        if (active) handleAuthFailure(err);
+      });
     return () => {
       active = false;
     };
-  }, [isAuth]);
+  }, [token, handleAuthFailure]);
 
-  const handlePinLogin = (e) => {
+  useEffect(() => {
+    if (!token) return;
+    bookings.forEach((b) => {
+      if (!seenIdsRef.current.has(b._id)) {
+        seenIdsRef.current.add(b._id);
+        showNotification(`New Booking: ${b.customerName} (${b.pickupLocation} → ${b.dropLocation})`, 'success');
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification('Naveen Travels — New Booking', {
+            body: `${b.customerName} (${b.phone}) • ${b.pickupLocation} → ${b.dropLocation}`,
+            icon: '/icon-192.png'
+          });
+        }
+      }
+    });
+  }, [bookings, token, showNotification]);
+
+  useEffect(() => {
+    if (!token) return;
+    const timer = setInterval(() => fetchAllData(false), 20000);
+    return () => clearInterval(timer);
+  }, [token, fetchAllData]);
+
+  const handlePinLogin = async (e) => {
     e.preventDefault();
-    if (pinInput === DRIVER_PIN) {
-      setIsAuth(true);
-      onRefreshBookings();
-      onNotify(`Welcome back, ${DRIVER_NAME}!`, 'success');
-    } else {
-      onNotify('Invalid Driver PIN. Please enter the correct PIN.', 'danger');
+    setLoggingIn(true);
+    try {
+      const res = await axios.post(LOGIN_API, { pin: pinInput }, { timeout: 8000 });
+      sessionStorage.setItem(TOKEN_KEY, res.data.token);
+      setToken(res.data.token);
+      setPinInput('');
+      showNotification(`Welcome back, ${DRIVER_NAME}!`, 'success');
+    } catch (err) {
+      showNotification(err.response?.data?.message || 'Invalid Admin PIN.', 'danger');
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem(TOKEN_KEY);
+    setToken('');
+    setBookings([]);
+    setEntries([]);
+  };
+
+  const requestAlertsPermission = async () => {
+    if (!('Notification' in window)) {
+      showNotification('Browser notifications not supported on this device.', 'info');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      showNotification(`Live booking alerts enabled for ${DRIVER_PHONE}!`, 'success');
     }
   };
 
@@ -311,11 +338,8 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
     try {
       await axios.post(
         ENTRIES_API,
-        {
-          ...entryForm,
-          amount: Number(entryForm.amount)
-        },
-        { timeout: 4000 }
+        { ...entryForm, amount: Number(entryForm.amount) },
+        { headers: authHeaders(), timeout: 8000 }
       );
       setEntryForm({
         type: entryForm.type,
@@ -324,11 +348,11 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
         amount: '',
         date: new Date().toISOString().split('T')[0]
       });
-      await fetchEntries();
-      onNotify('Entry saved to Driver Ledger.', 'success');
+      await fetchAllData(false);
+      showNotification('Entry saved to Ledger.', 'success');
     } catch (err) {
-      console.error(err);
-      onNotify('Failed to save entry.', 'danger');
+      handleAuthFailure(err);
+      showNotification('Failed to save entry.', 'danger');
     } finally {
       setSavingEntry(false);
     }
@@ -336,79 +360,51 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
 
   const handleDeleteEntry = async (id) => {
     try {
-      await axios.delete(`${ENTRIES_API}/${id}`, { timeout: 4000 });
-      await fetchEntries();
-      onNotify('Entry removed.', 'info');
+      await axios.delete(`${ENTRIES_API}/${id}`, { headers: authHeaders(), timeout: 8000 });
+      await fetchAllData(false);
+      showNotification('Entry removed.', 'info');
     } catch (err) {
-      console.error(err);
-      onNotify('Delete failed.', 'danger');
+      handleAuthFailure(err);
+      showNotification('Delete failed.', 'danger');
     }
   };
 
   const handleBookingAction = async (booking, status) => {
     try {
-      await axios.patch(`${BOOKINGS_API}/${booking._id}/status`, { status }, { timeout: 4000 });
-      await onRefreshBookings();
-      onNotify(`Trip status updated to ${status}.`, 'info');
+      await axios.patch(
+        `${BOOKINGS_API}/${booking._id}/status`,
+        { status },
+        { headers: authHeaders(), timeout: 8000 }
+      );
+      await fetchAllData(false);
+      showNotification(`Trip status updated to ${status}.`, 'info');
     } catch (err) {
-      console.error(err);
-      onNotify('Could not update trip status.', 'danger');
+      handleAuthFailure(err);
+      showNotification('Could not update trip status.', 'danger');
     }
   };
 
-  const handleFinishInsidePortal = async (e) => {
+  const handleFinishTrip = async (e) => {
     e.preventDefault();
     if (!finishingBooking) return;
     const fareVal = Math.max(0, Number(finishFare || 0));
-    const todayStr = new Date().toISOString().split('T')[0];
     try {
-      try {
-        await axios.post(
-          `${BOOKINGS_API}/${finishingBooking._id}/finish`,
-          { fare: fareVal, date: todayStr },
-          { timeout: 12000 }
-        );
-      } catch (postErr) {
-        if (postErr.response?.status === 404) {
-          await axios.patch(
-            `${BOOKINGS_API}/${finishingBooking._id}/status`,
-            { status: 'Completed', fare: fareVal },
-            { timeout: 12000 }
-          );
-          if (fareVal > 0) {
-            await axios.post(
-              ENTRIES_API,
-              {
-                type: 'revenue',
-                title: `${finishingBooking.customerName} (${finishingBooking.pickupLocation} → ${finishingBooking.dropLocation})`,
-                category: finishingBooking.tripType || 'Trip Fare',
-                amount: fareVal,
-                date: todayStr,
-                passengers: finishingBooking.passengers || 1,
-                bookingId: String(finishingBooking._id)
-              },
-              { timeout: 12000 }
-            ).catch(() => {});
-          }
-        } else {
-          throw postErr;
-        }
-      }
+      await axios.post(
+        `${BOOKINGS_API}/${finishingBooking._id}/finish`,
+        { fare: fareVal, date: new Date().toISOString().split('T')[0] },
+        { headers: authHeaders(), timeout: 12000 }
+      );
       const name = finishingBooking.customerName;
       setFinishingBooking(null);
       setFinishFare('');
-      await Promise.all([onRefreshBookings(), fetchEntries()]);
-      onNotify(`Trip Finished for ${name}! Revenue added to Weekly & Monthly tracker.`, 'success');
+      await fetchAllData(false);
+      showNotification(`Trip Finished for ${name}! Revenue added to Weekly & Monthly tracker.`, 'success');
     } catch (err) {
-      console.error(err);
-      const reason =
-        err.response?.data?.message ||
-        (err.code === 'ECONNABORTED' ? 'Request timed out.' : 'Backend server (port 5000) not reachable.');
-      onNotify(`Could not complete trip: ${reason}`, 'danger');
+      handleAuthFailure(err);
+      showNotification(err.response?.data?.message || 'Could not complete trip.', 'danger');
     }
   };
 
-  // Monthly stats based on selectedMonth
   const monthBookings = useMemo(
     () => bookings.filter((b) => (b.travelDate || '').startsWith(selectedMonth) && b.status !== 'Cancelled'),
     [bookings, selectedMonth]
@@ -437,7 +433,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
   const netProfit = monthlyRevenue - monthlyExpense;
   const expenseRatio = monthlyRevenue > 0 ? Math.min(100, Math.round((monthlyExpense / monthlyRevenue) * 100)) : 0;
 
-  // 7-Day Weekly Data (Mon-Sun) & Monthly Data (Jan-Dec)
   const weekDays = useMemo(() => getWeekDays(selectedWeekDate), [selectedWeekDate]);
 
   const weeklyTotals = useMemo(() => {
@@ -455,12 +450,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
 
   const chartData = useMemo(() => {
     if (chartMode === 'weekly') {
-      const days = weekDays.map((w) => ({
-        label: w.label,
-        dateStr: w.dateStr,
-        revenue: 0,
-        expense: 0
-      }));
+      const days = weekDays.map((w) => ({ label: w.label, dateStr: w.dateStr, revenue: 0, expense: 0 }));
       entries.forEach((entry) => {
         const dObj = days.find((d) => d.dateStr === entry.date);
         if (dObj) {
@@ -489,7 +479,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
     return months;
   }, [chartMode, weekDays, entries, selectedMonth]);
 
-  // Searchable & Filterable Trips List
   const filteredTrips = useMemo(() => {
     const q = tripSearch.trim().toLowerCase();
     return bookings.filter((b) => {
@@ -511,57 +500,61 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
   const getPickupUrl = (pickup) =>
     `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(pickup || 'Erode')}&travelmode=driving`;
 
-  // DRIVER PIN LOGIN SCREEN (Login Only — No Registration)
-  if (!isAuth) {
+  if (!token) {
     return (
-      <div className="driver-login-wrap">
-        <form onSubmit={handlePinLogin} className="driver-login-card">
-          <img src="/logo.jpg" alt="Naveen Travels" className="driver-login-avatar" style={{ borderRadius: '14px' }} />
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
-            <ShieldCheck size={14} color="#047857" /> Driver Only Access
+      <div>
+        {toast && (
+          <div className={`toast-banner toast-${toast.type}`} role="status">
+            <Bell size={17} />
+            <span>{toast.message}</span>
           </div>
-          <h2 style={{ fontSize: '21px', fontWeight: 700, color: '#0f172a' }}>Driver Portal Login</h2>
-          <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            {DRIVER_PHONE} • Enter your 4-digit Driver PIN
-          </p>
+        )}
+        <div className="driver-login-wrap">
+          <form onSubmit={handlePinLogin} className="driver-login-card">
+            <img src="/logo.jpg" alt="Naveen Travels" className="driver-login-avatar" />
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
+              <ShieldCheck size={14} color="#047857" /> Private Admin Portal
+            </div>
+            <h2 style={{ fontSize: '21px', fontWeight: 700 }}>Naveen Travels — Admin</h2>
+            <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
+              {DRIVER_PHONE} • Enter your Admin PIN to continue
+            </p>
 
-          <input
-            type="password"
-            maxLength={8}
-            required
-            placeholder="••••"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            className="driver-pin-input"
-            autoFocus
-          />
+            <input
+              type="password"
+              maxLength={8}
+              required
+              placeholder="••••"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              className="driver-pin-input"
+              autoFocus
+            />
 
-          <button type="submit" className="btn-submit">
-            <Lock size={15} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '6px' }} />
-            Login to Driver Portal
-          </button>
-
-          <button
-            type="button"
-            onClick={onExitToSite}
-            className="btn-outline"
-            style={{ width: '100%', justifyContent: 'center', marginTop: '10px' }}
-          >
-            <ArrowLeft size={14} /> Back to Booking Website
-          </button>
-        </form>
+            <button type="submit" disabled={loggingIn} className="btn-submit">
+              <Lock size={15} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '6px' }} />
+              {loggingIn ? 'Verifying...' : 'Login to Admin Portal'}
+            </button>
+          </form>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="driver-shell-bg">
+      {toast && (
+        <div className={`toast-banner toast-${toast.type}`} role="status">
+          <Bell size={17} />
+          <span>{toast.message}</span>
+        </div>
+      )}
+
       <div className="driver-shell">
-        {/* TOP BAR */}
         <div className="driver-topbar">
           <div className="driver-top-brand">
             <img src="/logo.jpg" alt="Naveen Travels" className="driver-top-brand-logo" />
-            <span>Naveen Travels</span>
+            <span>Naveen Travels Admin</span>
           </div>
 
           <div className="driver-pill-nav">
@@ -588,7 +581,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <div className="driver-profile-chip">
               <img src="/driver.jpg" alt={DRIVER_NAME} />
               <div>
@@ -603,34 +596,26 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={requestAlertsPermission}
-              className="btn-outline"
-              title="Enable New Booking Alerts"
-            >
+            {installPrompt && (
+              <button type="button" onClick={handleInstallApp} className="btn-outline">
+                <Download size={14} /> Install Admin
+              </button>
+            )}
+
+            <button type="button" onClick={requestAlertsPermission} className="btn-outline">
               <Bell size={14} /> Alerts
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setIsAuth(false);
-                setPinInput('');
-              }}
-              className="btn-outline"
-              title="Lock Driver Portal"
-            >
+            <button type="button" onClick={handleLogout} className="btn-outline">
               <LogOut size={14} /> Lock
             </button>
           </div>
         </div>
 
-        {/* GREETING + MONTH PICKER */}
         <div className="driver-greeting-row">
           <div>
             <h1>{getTimeGreeting()}, {DRIVER_NAME}</h1>
-            <p>Stay on top of passenger pickups, monitor monthly revenue, and track expenses.</p>
+            <p>Private Admin Portal • Manage bookings, customer calls, weekly revenue &amp; expenses.</p>
           </div>
 
           <div className="driver-date-filters">
@@ -640,7 +625,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                 type="date"
                 value={selectedWeekDate}
                 onChange={(e) => setSelectedWeekDate(e.target.value)}
-                title="Select any day in the week to inspect 7-day totals"
               />
             </div>
             <div className="driver-filter-item">
@@ -655,7 +639,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
         </div>
 
         <div className="driver-workspace">
-          {/* LEFT RAIL */}
           <aside className="driver-rail">
             <button
               type="button"
@@ -681,112 +664,93 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
             >
               <Wallet size={17} />
             </button>
-            <button
-              type="button"
-              onClick={onExitToSite}
-              className="driver-rail-btn"
-              title="Back to Customer Website"
-            >
-              <ArrowLeft size={17} />
-            </button>
           </aside>
 
-          {/* MAIN WORKSPACE */}
           <div>
             {tab === 'overview' && (
-              <>
-                {/* TOP 3-COLUMN ROW */}
-                <div className="driver-top-grid">
-                  {/* COL 1: CAR NAME ON TOP + CAR IMAGE + SIDE MONTHLY PASSENGERS */}
-                  <div className="dash-card">
-                    <div className="dash-car-header">
-                      <span className="dash-car-name">Maruti Suzuki Swift Dzire</span>
-                      <span className="dash-car-badge">Active</span>
-                    </div>
+              <div className="driver-top-grid">
+                <div className="dash-card">
+                  <div className="dash-car-header">
+                    <span className="dash-car-name">Maruti Suzuki Swift Dzire</span>
+                    <span className="dash-car-badge">Active</span>
+                  </div>
 
-                    <div className="dash-car-split">
-                      <img src="/car-exterior.jpg" alt="Swift Dzire" className="dash-car-img" />
-
-                      <div className="dash-car-side-stats">
-                        <div className="dash-side-box">
-                          <div className="dash-side-lbl">Monthly Passengers</div>
-                          <div className="dash-side-val">{monthlyPassengers}</div>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>Carried in {selectedMonth}</div>
-                        </div>
-
-                        <div className="dash-side-box">
-                          <div className="dash-side-lbl">Monthly Rides</div>
-                          <div className="dash-side-val">{monthBookings.length}</div>
-                          <div style={{ fontSize: '11px', color: '#047857', fontWeight: 600 }}>Confirmed / Done</div>
-                        </div>
+                  <div className="dash-car-split">
+                    <img src="/car-exterior.jpg" alt="Swift Dzire" className="dash-car-img" />
+                    <div className="dash-car-side-stats">
+                      <div className="dash-side-box">
+                        <div className="dash-side-lbl">Monthly Passengers</div>
+                        <div className="dash-side-val">{monthlyPassengers}</div>
+                        <div style={{ fontSize: '11px', color: '#64748b' }}>Carried in {selectedMonth}</div>
+                      </div>
+                      <div className="dash-side-box">
+                        <div className="dash-side-lbl">Monthly Rides</div>
+                        <div className="dash-side-val">{monthBookings.length}</div>
+                        <div style={{ fontSize: '11px', color: '#047857', fontWeight: 600 }}>Confirmed / Done</div>
                       </div>
                     </div>
                   </div>
-
-                  {/* COL 2: 2x2 KPI TILES */}
-                  <div className="kpi-grid-2x2">
-                    <div className="kpi-tile kpi-revenue-hero">
-                      <div className="kpi-tile-top">
-                        <span>Monthly Revenue</span>
-                        <TrendingUp size={16} />
-                      </div>
-                      <div className="kpi-tile-val">{formatINR(monthlyRevenue)}</div>
-                      <span className="kpi-tile-sub" style={{ color: '#d1fae5' }}>
-                        Green • Income ({selectedMonth})
-                      </span>
-                    </div>
-
-                    <div className="kpi-tile">
-                      <div className="kpi-tile-top">
-                        <span>Monthly Expenses</span>
-                        <TrendingDown size={16} color="#ef4444" />
-                      </div>
-                      <div className="kpi-tile-val" style={{ color: '#dc2626' }}>{formatINR(monthlyExpense)}</div>
-                      <span className="kpi-tile-sub" style={{ color: '#ef4444' }}>
-                        Red • Fuel, Toll &amp; Service
-                      </span>
-                    </div>
-
-                    <div className="kpi-tile">
-                      <div className="kpi-tile-top">
-                        <span>Net Balance</span>
-                        <Wallet size={15} color="#0f172a" />
-                      </div>
-                      <div className="kpi-tile-val" style={{ color: netProfit >= 0 ? '#047857' : '#dc2626' }}>
-                        {formatINR(netProfit)}
-                      </div>
-                      <span className="kpi-tile-sub" style={{ color: '#64748b' }}>
-                        Revenue minus Expenses
-                      </span>
-                    </div>
-
-                    <div className="kpi-tile">
-                      <div className="kpi-tile-top">
-                        <span>Total Passengers</span>
-                        <Users size={15} color="#0f172a" />
-                      </div>
-                      <div className="kpi-tile-val">{monthlyPassengers} Guests</div>
-                      <span className="kpi-tile-sub" style={{ color: '#64748b' }}>
-                        Across {monthBookings.length} trips
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* COL 3: STOCK-MARKET STYLE GREEN/RED CHART */}
-                  <StockMarketChart
-                    data={chartData}
-                    mode={chartMode}
-                    onModeChange={setChartMode}
-                    weeklyRevenue={weeklyTotals.rev}
-                    weeklyExpense={weeklyTotals.exp}
-                  />
                 </div>
-              </>
+
+                <div className="kpi-grid-2x2">
+                  <div className="kpi-tile kpi-revenue-hero">
+                    <div className="kpi-tile-top">
+                      <span>Monthly Revenue</span>
+                      <TrendingUp size={16} />
+                    </div>
+                    <div className="kpi-tile-val">{formatINR(monthlyRevenue)}</div>
+                    <span className="kpi-tile-sub" style={{ color: '#d1fae5' }}>
+                      Green • Income ({selectedMonth})
+                    </span>
+                  </div>
+
+                  <div className="kpi-tile">
+                    <div className="kpi-tile-top">
+                      <span>Monthly Expenses</span>
+                      <TrendingDown size={16} color="#ef4444" />
+                    </div>
+                    <div className="kpi-tile-val" style={{ color: '#dc2626' }}>{formatINR(monthlyExpense)}</div>
+                    <span className="kpi-tile-sub" style={{ color: '#ef4444' }}>
+                      Red • Fuel, Toll &amp; Service
+                    </span>
+                  </div>
+
+                  <div className="kpi-tile">
+                    <div className="kpi-tile-top">
+                      <span>Net Balance</span>
+                      <Wallet size={15} color="#0f172a" />
+                    </div>
+                    <div className="kpi-tile-val" style={{ color: netProfit >= 0 ? '#047857' : '#dc2626' }}>
+                      {formatINR(netProfit)}
+                    </div>
+                    <span className="kpi-tile-sub" style={{ color: '#64748b' }}>
+                      Revenue minus Expenses
+                    </span>
+                  </div>
+
+                  <div className="kpi-tile">
+                    <div className="kpi-tile-top">
+                      <span>Total Passengers</span>
+                      <Users size={15} color="#0f172a" />
+                    </div>
+                    <div className="kpi-tile-val">{monthlyPassengers} Guests</div>
+                    <span className="kpi-tile-sub" style={{ color: '#64748b' }}>
+                      Across {monthBookings.length} trips
+                    </span>
+                  </div>
+                </div>
+
+                <StockMarketChart
+                  data={chartData}
+                  mode={chartMode}
+                  onModeChange={setChartMode}
+                  weeklyRevenue={weeklyTotals.rev}
+                  weeklyExpense={weeklyTotals.exp}
+                />
+              </div>
             )}
 
-            {/* BOTTOM 2-COLUMN ROW (OR FOCUSED VIEW FOR TRIPS / LEDGER) */}
             <div className="driver-bottom-grid" style={tab !== 'overview' ? { gridTemplateColumns: '1fr' } : undefined}>
-              {/* LEFT: EXPENSE RATIO + QUICK REVENUE/EXPENSE ENTRY */}
               {(tab === 'overview' || tab === 'ledger') && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                   <div className="dash-card">
@@ -838,7 +802,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                         </div>
                       </div>
 
-                      <div className="form-group" style={{ marginBottom: '10px' }}>
+                      <div style={{ marginBottom: '10px' }}>
                         <label>Description</label>
                         <input
                           type="text"
@@ -849,7 +813,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                         />
                       </div>
 
-                      <div className="form-group" style={{ marginBottom: '12px' }}>
+                      <div style={{ marginBottom: '12px' }}>
                         <label>Date</label>
                         <input
                           type="date"
@@ -885,7 +849,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                               }}
                             >
                               <div>
-                                <div style={{ fontWeight: 600, color: '#0f172a' }}>{entry.title}</div>
+                                <div style={{ fontWeight: 600 }}>{entry.title}</div>
                                 <div style={{ fontSize: '11px', color: '#64748b' }}>{entry.date}</div>
                               </div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -910,14 +874,11 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                 </div>
               )}
 
-              {/* RIGHT: TRIPS — PASSENGERS TO PICK UP */}
               {(tab === 'overview' || tab === 'trips') && (
                 <div className="dash-card">
                   <div className="trips-toolbar">
                     <div>
-                      <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#0f172a' }}>
-                        Booking List
-                      </h3>
+                      <h3 style={{ fontSize: '16px', fontWeight: 700 }}>Booking List</h3>
                       <p style={{ fontSize: '12px', color: '#64748b' }}>
                         Auto-deletes after 1 month (30 days) • Call, Pickup Map, Amount &amp; Trip Finished
                       </p>
@@ -949,7 +910,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
 
                   {finishingBooking && (
                     <form
-                      onSubmit={handleFinishInsidePortal}
+                      onSubmit={handleFinishTrip}
                       style={{
                         display: 'flex',
                         alignItems: 'center',
@@ -975,21 +936,15 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                         style={{ width: '160px', padding: '6px 10px', fontSize: '13px' }}
                         autoFocus
                       />
-                      <button type="submit" className="btn-finish" style={{ padding: '6px 12px', fontSize: '12.5px' }}>
+                      <button type="submit" className="btn-finish">
                         Confirm Trip Finished
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => setFinishingBooking(null)}
-                        className="btn-outline"
-                        style={{ padding: '6px 10px', fontSize: '12.5px' }}
-                      >
+                      <button type="button" onClick={() => setFinishingBooking(null)} className="btn-outline">
                         Close
                       </button>
                     </form>
                   )}
 
-                  {/* DESKTOP TABLE */}
                   <div className="trips-table-wrap">
                     <table className="trips-table">
                       <thead>
@@ -1006,7 +961,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                         {filteredTrips.length === 0 ? (
                           <tr>
                             <td colSpan="6" style={{ textAlign: 'center', color: '#64748b', padding: '24px' }}>
-                              No matching trips found.
+                              No matching bookings found.
                             </td>
                           </tr>
                         ) : (
@@ -1016,16 +971,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                 <div style={{ fontWeight: 700 }}>{b.customerName}</div>
                                 <a
                                   href={`tel:${b.phone}`}
-                                  style={{
-                                    fontSize: '12px',
-                                    color: '#047857',
-                                    fontWeight: 600,
-                                    textDecoration: 'none',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px',
-                                    marginTop: '2px'
-                                  }}
+                                  style={{ fontSize: '12px', color: '#047857', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}
                                 >
                                   <Phone size={12} /> {b.phone}
                                 </a>
@@ -1037,14 +983,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                     href={getPickupUrl(b.pickupLocation)}
                                     target="_blank"
                                     rel="noreferrer"
-                                    style={{
-                                      fontSize: '11.5px',
-                                      color: '#1d4ed8',
-                                      textDecoration: 'none',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: '4px'
-                                    }}
+                                    style={{ fontSize: '11.5px', color: '#1d4ed8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                   >
                                     <Navigation size={11} /> Pickup Map
                                   </a>
@@ -1061,7 +1000,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                 <div style={{ fontSize: '11.5px', color: '#64748b' }}>{formatTime12h(b.pickupTime)}</div>
                               </td>
                               <td>
-                                <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`} style={{ marginLeft: 0 }}>
+                                <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`}>
                                   {b.status === 'Completed'
                                     ? `Trip Finished${b.fare > 0 ? ` (${formatINR(b.fare)})` : ''}`
                                     : b.status === 'Pending'
@@ -1103,23 +1042,22 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                     </table>
                   </div>
 
-                  {/* MOBILE ANDROID APP TRIP CARDS */}
                   <div className="mobile-trip-list">
                     {filteredTrips.length === 0 ? (
                       <div style={{ textAlign: 'center', color: '#64748b', padding: '20px', fontSize: '13px' }}>
-                        No matching trips found.
+                        No matching bookings found.
                       </div>
                     ) : (
                       filteredTrips.map((b) => (
                         <div key={`m-${b._id}`} className="mobile-trip-item">
                           <div className="mobile-trip-top">
                             <div>
-                              <div style={{ fontWeight: 700, fontSize: '15px', color: '#0f172a' }}>{b.customerName}</div>
+                              <div style={{ fontWeight: 700, fontSize: '15px' }}>{b.customerName}</div>
                               <div style={{ fontSize: '12px', color: '#64748b' }}>
                                 {b.travelDate} • {formatTime12h(b.pickupTime)} • {b.passengers || 1} Guests
                               </div>
                             </div>
-                            <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`} style={{ marginLeft: 0 }}>
+                            <span className={`badge-status badge-${b.status === 'Pending' ? 'Confirmed' : b.status}`}>
                               {b.status === 'Completed'
                                 ? `Trip Finished${b.fare > 0 ? ` (${formatINR(b.fare)})` : ''}`
                                 : b.status === 'Pending'
@@ -1138,7 +1076,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                           </div>
 
                           <div className="mobile-trip-actions">
-                            <a href={`tel:${b.phone}`} className="btn-call" style={{ padding: '6px 12px', fontSize: '12px', minHeight: '36px' }}>
+                            <a href={`tel:${b.phone}`} className="btn-call">
                               <Phone size={13} /> {b.phone}
                             </a>
                             <a
@@ -1146,7 +1084,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                               target="_blank"
                               rel="noreferrer"
                               className="btn-outline"
-                              style={{ padding: '6px 10px', fontSize: '12px', minHeight: '36px' }}
                             >
                               <Navigation size={13} /> Pickup Map
                             </a>
@@ -1159,7 +1096,6 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                     setFinishFare(b.estimatedFare > 0 ? String(b.estimatedFare) : '');
                                   }}
                                   className="btn-finish"
-                                  style={{ padding: '6px 11px', fontSize: '12px', minHeight: '36px' }}
                                 >
                                   <CheckCircle2 size={13} /> Trip Finished
                                 </button>
@@ -1167,7 +1103,7 @@ export default function DriverPortal({ bookings, onRefreshBookings, onExitToSite
                                   type="button"
                                   onClick={() => handleBookingAction(b, 'Cancelled')}
                                   className="btn-outline"
-                                  style={{ padding: '6px 10px', fontSize: '12px', color: '#be123c', minHeight: '36px' }}
+                                  style={{ color: '#be123c' }}
                                 >
                                   Cancel
                                 </button>
