@@ -160,6 +160,7 @@ export default function App() {
   });
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [isEditingBooking, setIsEditingBooking] = useState(false);
+  const [justUpdated, setJustUpdated] = useState(false);
   const [rawRouteInfo, setRawRouteInfo] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const skipAutoKmRef = useRef(false);
@@ -449,6 +450,7 @@ export default function App() {
         });
         setBookingSuccess(res.data);
         setIsEditingBooking(false);
+        setJustUpdated(true);
         setActivePage('confirmed');
         showNotification(`${res.data.customerName}, booking updated on Confirmed page & Admin Portal!`, 'success');
       } else {
@@ -461,6 +463,7 @@ export default function App() {
         }
         setBookingSuccess(res.data);
         setIsEditingBooking(false);
+        setJustUpdated(false);
         setIsDateAvailable(false);
         setFormData(initialForm);
         setPickupHour('09');
@@ -559,18 +562,16 @@ export default function App() {
               <Calendar size={15} /> Booking
             </button>
 
-            {bookingSuccess && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsEditingBooking(false);
-                  navigatePage('confirmed');
-                }}
-                className={`nav-tab-btn ${activePage === 'confirmed' ? 'active' : ''}`}
-              >
-                <CheckCircle2 size={15} color={activePage === 'confirmed' ? '#ffffff' : '#10b981'} /> Confirmed
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditingBooking(false);
+                navigatePage('confirmed');
+              }}
+              className={`nav-tab-btn ${activePage === 'confirmed' ? 'active' : ''}`}
+            >
+              <CheckCircle2 size={15} color={activePage === 'confirmed' ? '#ffffff' : (bookingSuccess ? '#10b981' : 'currentColor')} /> Confirmed
+            </button>
           </nav>
 
           <div className="nav-actions">
@@ -974,10 +975,30 @@ export default function App() {
 
             <div className="booking-layout">
               <div className="card">
-                {activePage === 'confirmed' && bookingSuccess && !isEditingBooking ? (
+                {activePage === 'confirmed' && !bookingSuccess ? (
+                  <div className="success-box" style={{ textAlign: 'center', padding: '28px 18px' }}>
+                    <CheckCircle2 size={40} color="#94a3b8" style={{ margin: '0 auto 10px' }} />
+                    <h3 style={{ color: 'var(--ink-900)', fontSize: '19px' }}>No Confirmed Booking Yet</h3>
+                    <p style={{ color: 'var(--ink-500)', fontSize: '13.5px', margin: '8px 0 18px' }}>
+                      Once you book a ride on the <strong>Booking</strong> page, your confirmed status, pickup/drop details, and <strong>Change / Edit Booking</strong> option will appear here.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => navigatePage('booking')}
+                      className="btn-primary"
+                    >
+                      <Calendar size={15} /> Go to Booking Page
+                    </button>
+                  </div>
+                ) : activePage === 'confirmed' && bookingSuccess && !isEditingBooking ? (
                   <div className="success-box" style={{ textAlign: 'left' }}>
                     <div style={{ textAlign: 'center', marginBottom: '16px' }}>
                       <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 8px' }} />
+                      {justUpdated && (
+                        <div style={{ display: 'inline-block', background: '#dcfce7', color: '#166534', fontSize: '12px', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', marginBottom: '8px' }}>
+                          Updated &amp; Synced to Admin Portal
+                        </div>
+                      )}
                       <h3 style={{ color: 'var(--ink-900)', fontSize: '20px' }}>
                         {bookingSuccess.customerName}, your booking is confirmed!
                       </h3>
@@ -1451,8 +1472,8 @@ export default function App() {
         </main>
       )}
 
-      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Home, Booking, and Confirmed after booking) */}
-      <nav className={`mobile-bottom-nav ${bookingSuccess ? 'has-three' : ''}`} aria-label="Mobile Navigation">
+      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Home, Booking, Confirmed) */}
+      <nav className="mobile-bottom-nav has-three" aria-label="Mobile Navigation">
         <button
           type="button"
           onClick={() => navigatePage('home')}
@@ -1474,19 +1495,17 @@ export default function App() {
           <span>Booking</span>
         </button>
 
-        {bookingSuccess && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsEditingBooking(false);
-              navigatePage('confirmed');
-            }}
-            className={`mobile-nav-item ${activePage === 'confirmed' ? 'active' : ''}`}
-          >
-            <CheckCircle2 size={19} />
-            <span>Confirmed</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            setIsEditingBooking(false);
+            navigatePage('confirmed');
+          }}
+          className={`mobile-nav-item ${activePage === 'confirmed' ? 'active' : ''}`}
+        >
+          <CheckCircle2 size={19} />
+          <span>Confirmed</span>
+        </button>
       </nav>
 
       {/* CAR PHOTO LIGHTBOX */}
