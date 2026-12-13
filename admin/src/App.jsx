@@ -316,7 +316,7 @@ export default function App() {
       } else if (err.response.status === 401) {
         msg = err.response.data?.message || 'Invalid Admin PIN.';
       } else if (err.response.status === 404) {
-        msg = 'Backend needs update/restart (/api/admin/login not found).';
+        msg = `Backend needs update/restart (${LOGIN_API} returned 404).`;
       } else {
         msg = err.response.data?.message || `Server error (${err.response.status}).`;
       }
