@@ -54,6 +54,73 @@ if (!MONGO_URI) {
 
 const DRIVER_PHONE = process.env.DRIVER_PHONE || '919626105881';
 
+function normalizePlace(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\btrichy\b/g, 'tiruchirappalli')
+    .replace(/\bkovai\b|\bcbe\b/g, 'coimbatore')
+    .replace(/\bmadras\b/g, 'chennai')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function geocodePlace(placeText) {
+  const raw = String(placeText || '').trim();
+  if (!raw) return null;
+
+  const coordMatch = raw.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (coordMatch) {
+    return {
+      lat: Number(coordMatch[1]),
+      lon: Number(coordMatch[2]),
+      label: raw
+    };
+  }
+
+  const queries = [raw];
+  if (!/india|tamil\s*nadu/i.test(raw)) {
+    queries.push(`${raw}, Tamil Nadu, India`, `${raw}, India`);
+  }
+
+  for (const q of queries) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`;
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': 'NaveenTravelsBooking/1.0' },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      if (Array.isArray(data) && data.length > 0) {
+        return {
+          lat: Number(data[0].lat),
+          lon: Number(data[0].lon),
+          label: data[0].display_name || raw
+        };
+      }
+    } catch {
+      // Try next query variant
+    }
+  }
+  return null;
+}
+
+function tokensEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
+
 async function notifyDriver(booking) {
   const pickupUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(booking.pickupLocation)}&travelmode=driving`;
   const routeUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(booking.pickupLocation)}&destination=${encodeURIComponent(booking.dropLocation)}&travelmode=driving`;
@@ -125,10 +192,92 @@ app.get('/api/bookings/check/:date', async (req, res) => {
   }
 });
 
+// 1b. Calculate real road distance between pickup and drop (Google Maps style route estimate)
+app.get('/api/distance', async (req, res) => {
+  try {
+    const pickup = String(req.query.pickup || '').trim();
+    const drop = String(req.query.drop || '').trim();
+    if (!pickup || !drop) {
+      return res.status(400).json({ message: 'Pickup and drop locations are required.' });
+    }
+
+    if (normalizePlace(pickup) === normalizePlace(drop)) {
+      return res.json({
+        found: true,
+        sameLocation: true,
+        distanceKm: 0,
+        durationMin: 0,
+        message: 'Pickup and Drop locations cannot be the same.'
+      });
+    }
+
+    const [pCoord, dCoord] = await Promise.all([geocodePlace(pickup), geocodePlace(drop)]);
+    if (!pCoord || !dCoord) {
+      return res.json({
+        found: false,
+        sameLocation: false,
+        distanceKm: null,
+        durationMin: null
+      });
+    }
+
+    const directKm = haversineKm(pCoord.lat, pCoord.lon, dCoord.lat, dCoord.lon);
+    if (directKm < 0.8) {
+      return res.json({
+        found: true,
+        sameLocation: true,
+        distanceKm: 0,
+        durationMin: 0,
+        message: 'Pickup and Drop point to the same location.'
+      });
+    }
+
+    let distanceKm = Math.max(1, Math.round(directKm * 1.25));
+    let durationMin = Math.max(5, Math.round((distanceKm / 45) * 60));
+
+    try {
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${pCoord.lon},${pCoord.lat};${dCoord.lon},${dCoord.lat}?overview=false`;
+      const routeResp = await fetch(osrmUrl, { signal: AbortSignal.timeout(5000) });
+      if (routeResp.ok) {
+        const routeData = await routeResp.json();
+        const route = routeData?.routes?.[0];
+        if (route && typeof route.distance === 'number') {
+          distanceKm = Math.max(1, Math.round(route.distance / 1000));
+          durationMin = Math.max(5, Math.round((route.duration || 0) / 60));
+        }
+      }
+    } catch {
+      // Fallback to road-adjusted Haversine estimate
+    }
+
+    return res.json({
+      found: true,
+      sameLocation: false,
+      distanceKm,
+      durationMin,
+      pickupLabel: pCoord.label,
+      dropLabel: dCoord.label
+    });
+  } catch (err) {
+    return res.status(500).json({ message: err.message });
+  }
+});
+
 // 2. Create a new booking
 app.post('/api/bookings', async (req, res) => {
   try {
-    const { travelDate } = req.body;
+    const { travelDate, pickupLocation, dropLocation, estimatedKm } = req.body;
+    if (normalizePlace(pickupLocation) === normalizePlace(dropLocation)) {
+      return res.status(400).json({
+        message: 'Pickup and Drop locations cannot be the same.'
+      });
+    }
+    if (Number(estimatedKm || 0) <= 0) {
+      return res.status(400).json({
+        message: 'Please enter a valid distance (km) greater than 0.'
+      });
+    }
+
     const conflict = await Booking.findOne({
       travelDate,
       status: { $in: ['Pending', 'Confirmed'] }
@@ -140,12 +289,93 @@ app.post('/api/bookings', async (req, res) => {
       });
     }
 
-    const booking = new Booking({ ...req.body, status: 'Confirmed' });
+    const editToken = crypto.randomBytes(16).toString('hex');
+    const booking = new Booking({ ...req.body, status: 'Confirmed', editToken });
     await booking.save();
     notifyDriver(booking).catch(() => {});
-    res.status(201).json(booking);
+    const safeBooking = booking.toObject();
+    safeBooking.editToken = editToken;
+    res.status(201).json(safeBooking);
   } catch (err) {
     res.status(400).json({ message: err.message });
+  }
+});
+
+// 2b. Customer views their own booking (requires booking editToken)
+app.get('/api/bookings/mine/:id', async (req, res) => {
+  try {
+    const token = String(req.headers['x-edit-token'] || '');
+    const booking = await Booking.findById(req.params.id).select('+editToken');
+    if (!booking || !tokensEqual(token, booking.editToken)) {
+      return res.status(403).json({ message: 'Booking access denied.' });
+    }
+    const obj = booking.toObject();
+    delete obj.editToken;
+    return res.json(obj);
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
+  }
+});
+
+// 2c. Customer edits & re-confirms their own booking (syncs immediately to Admin)
+app.put('/api/bookings/:id', async (req, res) => {
+  try {
+    const token = String(req.headers['x-edit-token'] || '');
+    const existing = await Booking.findById(req.params.id).select('+editToken');
+    if (!existing || !tokensEqual(token, existing.editToken)) {
+      return res.status(403).json({ message: 'You are not authorized to edit this booking.' });
+    }
+    if (existing.status === 'Completed' || existing.status === 'Cancelled') {
+      return res.status(400).json({ message: `Cannot edit a ${existing.status.toLowerCase()} booking.` });
+    }
+
+    const nextPickup = String(req.body.pickupLocation ?? existing.pickupLocation).trim();
+    const nextDrop = String(req.body.dropLocation ?? existing.dropLocation).trim();
+    const nextKm = Number(req.body.estimatedKm ?? existing.estimatedKm);
+    const nextDate = String(req.body.travelDate ?? existing.travelDate).trim();
+
+    if (normalizePlace(nextPickup) === normalizePlace(nextDrop)) {
+      return res.status(400).json({ message: 'Pickup and Drop locations cannot be the same.' });
+    }
+    if (nextKm <= 0) {
+      return res.status(400).json({ message: 'Please enter a valid distance (km) greater than 0.' });
+    }
+
+    if (nextDate !== existing.travelDate) {
+      const conflict = await Booking.findOne({
+        _id: { $ne: existing._id },
+        travelDate: nextDate,
+        status: { $in: ['Pending', 'Confirmed'] }
+      });
+      if (conflict) {
+        return res.status(400).json({ message: 'Sorry, the Swift Dzire is already booked for that date.' });
+      }
+    }
+
+    const updated = await Booking.findByIdAndUpdate(
+      existing._id,
+      {
+        customerName: req.body.customerName ?? existing.customerName,
+        phone: req.body.phone ?? existing.phone,
+        tripType: req.body.tripType ?? existing.tripType,
+        pickupLocation: nextPickup,
+        dropLocation: nextDrop,
+        travelDate: nextDate,
+        pickupTime: req.body.pickupTime ?? existing.pickupTime,
+        passengers: req.body.passengers ?? existing.passengers,
+        hasLuggage: req.body.hasLuggage ?? existing.hasLuggage,
+        luggageDetails: req.body.luggageDetails ?? existing.luggageDetails,
+        notes: req.body.notes ?? existing.notes,
+        estimatedKm: nextKm,
+        estimatedFare: Number(req.body.estimatedFare ?? existing.estimatedFare)
+      },
+      { new: true }
+    );
+
+    notifyDriver(updated).catch(() => {});
+    return res.json(updated);
+  } catch (err) {
+    return res.status(400).json({ message: err.message });
   }
 });
 

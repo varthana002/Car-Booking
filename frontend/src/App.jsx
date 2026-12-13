@@ -1,17 +1,20 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
   Phone, ShieldCheck, Calendar,
   CheckCircle2, XCircle, Users, Briefcase,
   Snowflake, Music, BatteryCharging, Star,
   Sparkles, ChevronLeft, ChevronRight, Maximize2, X, Wind,
-  Bell, BadgeCheck, LocateFixed, Download, Home, Sun, Moon
+  Bell, BadgeCheck, LocateFixed, Download, Home, Sun, Moon,
+  MapPin, Pencil, ExternalLink
 } from 'lucide-react';
 import { formatTime12h, getApiBase } from './timeUtils';
 import './App.css';
 
 const API_BASE = getApiBase();
 const API_URL = `${API_BASE}/bookings`;
+const DISTANCE_API = `${API_BASE}/distance`;
+const MY_BOOKING_STORAGE_KEY = 'naveen_my_booking_auth';
 const OWNER_PHONE_DISPLAY = '9626105881';
 const OWNER_WHATSAPP = '919626105881'; // உங்கள் சகோதரரின் WhatsApp நம்பர்
 
@@ -64,9 +67,39 @@ const initialForm = {
   passengers: 2,
   hasLuggage: 'No',
   luggageDetails: 'No Luggage',
-  estimatedKm: 150,
+  estimatedKm: 0,
   notes: ''
 };
+
+function normalizePlaceClient(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/\btrichy\b/g, 'tiruchirappalli')
+    .replace(/\bkovai\b|\bcbe\b/g, 'coimbatore')
+    .replace(/\bmadras\b/g, 'chennai')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function parseTime12hParts(timeStr) {
+  const formatted = formatTime12h(timeStr) || '09:00 AM';
+  const match = formatted.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return { hour: '09', minute: '00', period: 'AM' };
+  const h = String(Number(match[1])).padStart(2, '0');
+  return {
+    hour: HOURS_12.includes(h) ? h : '09',
+    minute: MINUTES_STEP.includes(match[2]) ? match[2] : '00',
+    period: match[3].toUpperCase() === 'PM' ? 'PM' : 'AM'
+  };
+}
+
+function formatDurationText(mins) {
+  const total = Math.max(1, Math.round(Number(mins || 0)));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h <= 0) return `${m} min`;
+  return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
+}
 
 export default function App() {
   const [activePage, setActivePage] = useState('home'); // 'home' | 'booking'
@@ -117,8 +150,24 @@ export default function App() {
   const [pickupPeriod, setPickupPeriod] = useState('AM');
   const [isDateAvailable, setIsDateAvailable] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [savedBookingAuth, setSavedBookingAuth] = useState(() => {
+    try {
+      const raw = localStorage.getItem(MY_BOOKING_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
   const [bookingSuccess, setBookingSuccess] = useState(null);
+  const [isEditingBooking, setIsEditingBooking] = useState(false);
+  const [rawRouteInfo, setRawRouteInfo] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const skipAutoKmRef = useRef(false);
+
+  const routeInfo =
+    formData.pickupLocation.trim().length >= 3 && formData.dropLocation.trim().length >= 3
+      ? rawRouteInfo
+      : null;
 
   const updatePickupTimeParts = (h, m, p) => {
     setPickupHour(h);
@@ -133,11 +182,139 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!savedBookingAuth?.id || !savedBookingAuth?.editToken) return;
+    let active = true;
+    axios.get(`${API_URL}/mine/${savedBookingAuth.id}`, {
+      headers: { 'x-edit-token': savedBookingAuth.editToken },
+      timeout: 8000
+    })
+      .then((res) => {
+        if (!active) return;
+        const b = res.data;
+        if (b && b.status !== 'Cancelled' && b.status !== 'Completed') {
+          setBookingSuccess(b);
+        } else {
+          localStorage.removeItem(MY_BOOKING_STORAGE_KEY);
+          setSavedBookingAuth(null);
+          setBookingSuccess(null);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err?.response?.status === 403 || err?.response?.status === 404) {
+          localStorage.removeItem(MY_BOOKING_STORAGE_KEY);
+          setSavedBookingAuth(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [savedBookingAuth]);
+
+  const fetchRouteDistance = async (pickupText, dropText, applyAutoKm = true) => {
+    const p = String(pickupText || '').trim();
+    const d = String(dropText || '').trim();
+    if (p.length < 3 || d.length < 3) {
+      setRawRouteInfo(null);
+      return null;
+    }
+
+    if (normalizePlaceClient(p) === normalizePlaceClient(d)) {
+      const sameRes = {
+        found: true,
+        sameLocation: true,
+        distanceKm: 0,
+        durationMin: 0,
+        message: 'Pickup and Drop locations cannot be the same.'
+      };
+      setRawRouteInfo(sameRes);
+      if (applyAutoKm) {
+        setFormData((prev) => ({ ...prev, estimatedKm: 0 }));
+      }
+      return sameRes;
+    }
+
+    setRawRouteInfo({ loading: true });
+    try {
+      const res = await axios.get(DISTANCE_API, {
+        params: { pickup: p, drop: d },
+        timeout: 9000
+      });
+      setRawRouteInfo(res.data);
+      if (applyAutoKm) {
+        if (res.data.sameLocation) {
+          setFormData((prev) => ({ ...prev, estimatedKm: 0 }));
+        } else if (res.data.found && res.data.distanceKm > 0) {
+          setFormData((prev) => ({ ...prev, estimatedKm: res.data.distanceKm }));
+        }
+      }
+      return res.data;
+    } catch {
+      setRawRouteInfo(null);
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    const p = formData.pickupLocation.trim();
+    const d = formData.dropLocation.trim();
+    if (p.length < 3 || d.length < 3) return;
+
+    let active = true;
+    const shouldAutoKm = !skipAutoKmRef.current;
+    const timer = setTimeout(async () => {
+      skipAutoKmRef.current = false;
+      if (normalizePlaceClient(p) === normalizePlaceClient(d)) {
+        if (!active) return;
+        setRawRouteInfo({
+          found: true,
+          sameLocation: true,
+          distanceKm: 0,
+          durationMin: 0,
+          message: 'Pickup and Drop locations cannot be the same.'
+        });
+        if (shouldAutoKm) {
+          setFormData((prev) => ({ ...prev, estimatedKm: 0 }));
+        }
+        return;
+      }
+
+      if (!active) return;
+      setRawRouteInfo({ loading: true });
+      try {
+        const res = await axios.get(DISTANCE_API, {
+          params: { pickup: p, drop: d },
+          timeout: 9000
+        });
+        if (!active) return;
+        setRawRouteInfo(res.data);
+        if (shouldAutoKm) {
+          if (res.data.sameLocation) {
+            setFormData((prev) => ({ ...prev, estimatedKm: 0 }));
+          } else if (res.data.found && res.data.distanceKm > 0) {
+            setFormData((prev) => ({ ...prev, estimatedKm: res.data.distanceKm }));
+          }
+        }
+      } catch {
+        if (active) setRawRouteInfo(null);
+      }
+    }, 650);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [formData.pickupLocation, formData.dropLocation]);
+
+  useEffect(() => {
     if (!formData.travelDate) return;
     let active = true;
     axios.get(`${API_URL}/check/${formData.travelDate}`, { timeout: 8000 })
       .then((res) => {
-        if (active) setIsDateAvailable(res.data.available);
+        if (active) {
+          const sameAsMine = isEditingBooking && bookingSuccess?.travelDate === formData.travelDate;
+          setIsDateAvailable(sameAsMine ? true : res.data.available);
+        }
       })
       .catch(() => {
         if (active) setIsDateAvailable(null);
@@ -145,7 +322,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [formData.travelDate]);
+  }, [formData.travelDate, isEditingBooking, bookingSuccess?.travelDate]);
 
   const activeCarIndex = CAR_VIEW_KEYS.indexOf(activeCarTab);
   const stepCarView = useCallback((dir) => {
@@ -183,18 +360,70 @@ export default function App() {
   };
 
   const perKmRate = formData.hasLuggage === 'Yes' ? 17 : 14;
-  const bookingKm = Math.max(1, Number(formData.estimatedKm || 0));
+  const bookingKm = Math.max(0, Number(formData.estimatedKm || 0));
   const calculatedFare =
-    formData.tripType === 'One Day Car'
-      ? (formData.hasLuggage === 'Yes' ? 4000 + bookingKm * 3 : 4000)
-      : bookingKm * perKmRate;
+    bookingKm <= 0
+      ? 0
+      : formData.tripType === 'One Day Car'
+        ? (formData.hasLuggage === 'Yes' ? 4000 + bookingKm * 3 : 4000)
+        : bookingKm * perKmRate;
 
   const homeEstimatorRate = estLuggage === 'Yes' ? 17 : 14;
   const homeEstimatorFare = Math.max(1, Number(estKm || 0)) * homeEstimatorRate;
 
+  const startEditingBooking = (bookingToEdit) => {
+    if (!bookingToEdit) return;
+    skipAutoKmRef.current = true;
+    const parts = parseTime12hParts(bookingToEdit.pickupTime);
+    setPickupHour(parts.hour);
+    setPickupMinute(parts.minute);
+    setPickupPeriod(parts.period);
+    setFormData({
+      customerName: bookingToEdit.customerName || '',
+      phone: bookingToEdit.phone || '',
+      tripType: bookingToEdit.tripType || 'Outstation',
+      pickupLocation: bookingToEdit.pickupLocation || '',
+      dropLocation: bookingToEdit.dropLocation || '',
+      travelDate: bookingToEdit.travelDate || '',
+      pickupTime: `${parts.hour}:${parts.minute} ${parts.period}`,
+      passengers: Number(bookingToEdit.passengers || 2),
+      hasLuggage: bookingToEdit.hasLuggage || 'No',
+      luggageDetails: bookingToEdit.luggageDetails || 'No Luggage',
+      estimatedKm: Number(bookingToEdit.estimatedKm || 0),
+      notes: bookingToEdit.notes || ''
+    });
+    setErrorMsg('');
+    setIsDateAvailable(true);
+    setIsEditingBooking(true);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    const pickupNorm = normalizePlaceClient(formData.pickupLocation);
+    const dropNorm = normalizePlaceClient(formData.dropLocation);
+    if (!pickupNorm || !dropNorm || pickupNorm === dropNorm || routeInfo?.sameLocation) {
+      const msg = 'Pickup and Drop locations cannot be the same (e.g. Trichy Airport → Trichy Airport cannot be booked).';
+      setErrorMsg(msg);
+      showNotification(msg, 'danger');
+      return;
+    }
+
+    if (bookingKm <= 0) {
+      const msg = 'Please enter a valid distance (km) greater than 0.';
+      setErrorMsg(msg);
+      showNotification(msg, 'danger');
+      return;
+    }
+
+    if (routeInfo?.found && !routeInfo.sameLocation && routeInfo.distanceKm <= 2 && bookingKm >= 25) {
+      const msg = `Map route between these locations is only ~${routeInfo.distanceKm} km, so ${bookingKm} km cannot be booked.`;
+      setErrorMsg(msg);
+      showNotification(msg, 'danger');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
@@ -204,16 +433,33 @@ export default function App() {
         estimatedFare: calculatedFare,
         status: 'Confirmed'
       };
-      const res = await axios.post(API_URL, payload, { timeout: 8000 });
-      const confirmedName = res.data.customerName || formData.customerName;
-      setBookingSuccess(res.data);
-      setIsDateAvailable(false);
-      setFormData(initialForm);
-      setPickupHour('09');
-      setPickupMinute('00');
-      setPickupPeriod('AM');
-      showNotification(`${confirmedName}, your booking is confirmed! Notifying driver ${OWNER_PHONE_DISPLAY}...`, 'success');
-      sendWhatsAppSummary(res.data);
+
+      if (isEditingBooking && savedBookingAuth?.id && savedBookingAuth?.editToken) {
+        const res = await axios.put(`${API_URL}/${savedBookingAuth.id}`, payload, {
+          headers: { 'x-edit-token': savedBookingAuth.editToken },
+          timeout: 10000
+        });
+        setBookingSuccess(res.data);
+        setIsEditingBooking(false);
+        showNotification(`${res.data.customerName}, your booking changes are saved & updated for Admin!`, 'success');
+      } else {
+        const res = await axios.post(API_URL, payload, { timeout: 10000 });
+        const confirmedName = res.data.customerName || formData.customerName;
+        if (res.data?._id && res.data?.editToken) {
+          const authObj = { id: res.data._id, editToken: res.data.editToken };
+          localStorage.setItem(MY_BOOKING_STORAGE_KEY, JSON.stringify(authObj));
+          setSavedBookingAuth(authObj);
+        }
+        setBookingSuccess(res.data);
+        setIsEditingBooking(false);
+        setIsDateAvailable(false);
+        setFormData(initialForm);
+        setPickupHour('09');
+        setPickupMinute('00');
+        setPickupPeriod('AM');
+        showNotification(`${confirmedName}, your booking is confirmed! Notifying driver ${OWNER_PHONE_DISPLAY}...`, 'success');
+        sendWhatsAppSummary(res.data);
+      }
     } catch (err) {
       const msg = err.response?.data?.message || 'Booking failed. Please try again.';
       setErrorMsg(msg);
@@ -677,41 +923,114 @@ export default function App() {
 
             <div className="booking-layout">
               <div className="card">
-                {bookingSuccess ? (
-                  <div className="success-box">
-                    <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 10px' }} />
-                    <h3 style={{ color: 'var(--ink-900)', fontSize: '20px' }}>
-                      {bookingSuccess.customerName}, your booking is confirmed!
-                    </h3>
-                    <p style={{ color: '#059669', fontSize: '14px', margin: '8px 0 16px' }}>
-                      Reserved for <strong>{bookingSuccess.travelDate}</strong> at <strong>{formatTime12h(bookingSuccess.pickupTime)}</strong> • <strong>{bookingSuccess.pickupLocation} → {bookingSuccess.dropLocation}</strong>
-                    </p>
+                {bookingSuccess && !isEditingBooking ? (
+                  <div className="success-box" style={{ textAlign: 'left' }}>
+                    <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+                      <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 8px' }} />
+                      <h3 style={{ color: 'var(--ink-900)', fontSize: '20px' }}>
+                        {bookingSuccess.customerName}, your booking is confirmed!
+                      </h3>
+                      <p style={{ color: '#059669', fontSize: '13.5px', marginTop: '4px' }}>
+                        Status: <strong>{bookingSuccess.status || 'Confirmed'}</strong> • Need to fix a pickup street or detail? Click <strong>Change / Edit</strong> below.
+                      </p>
+                    </div>
+
+                    <div style={{ background: 'var(--bg-soft)', border: '1px solid var(--border)', borderRadius: '12px', padding: '14px 16px', marginBottom: '16px', display: 'grid', gap: '8px', fontSize: '13.5px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Passenger &amp; Phone:</span>
+                        <strong>{bookingSuccess.customerName} ({bookingSuccess.phone})</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Date &amp; Pickup Time:</span>
+                        <strong>{bookingSuccess.travelDate} at {formatTime12h(bookingSuccess.pickupTime)}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Pickup Location:</span>
+                        <strong style={{ textAlign: 'right' }}>{bookingSuccess.pickupLocation}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Drop Destination:</span>
+                        <strong style={{ textAlign: 'right' }}>{bookingSuccess.dropLocation}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Package &amp; Distance:</span>
+                        <strong>{bookingSuccess.tripType} • {bookingSuccess.estimatedKm || 0} km</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Guests &amp; Luggage:</span>
+                        <strong>{bookingSuccess.passengers || 1} Guests • {bookingSuccess.hasLuggage}</strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', borderTop: '1px dashed var(--border)', paddingTop: '8px' }}>
+                        <span style={{ color: 'var(--ink-500)' }}>Estimated Fare:</span>
+                        <strong style={{ color: '#059669', fontSize: '15px' }}>₹{Number(bookingSuccess.estimatedFare || 0).toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
 
                     <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                      {savedBookingAuth?.editToken && (
+                        <button
+                          type="button"
+                          onClick={() => startEditingBooking(bookingSuccess)}
+                          className="btn-primary"
+                        >
+                          <Pencil size={14} /> Change / Edit Booking
+                        </button>
+                      )}
+                      <a
+                        href={getGoogleMapsDirectionsUrl(bookingSuccess.pickupLocation, bookingSuccess.dropLocation)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn-outline"
+                      >
+                        <ExternalLink size={14} /> Google Maps Route
+                      </a>
                       <button
                         type="button"
                         onClick={() => sendWhatsAppSummary(bookingSuccess)}
                         className="btn-call"
                       >
-                        <Phone size={14} /> WhatsApp Driver ({OWNER_PHONE_DISPLAY})
+                        <Phone size={14} /> WhatsApp Driver
                       </button>
                       <a
                         href={getSmsDriverUrl(bookingSuccess)}
-                        className="btn-primary"
+                        className="btn-outline"
                       >
-                        Send SMS to Driver ({OWNER_PHONE_DISPLAY})
+                        Send SMS
                       </a>
                       <button
                         type="button"
-                        onClick={() => setBookingSuccess(null)}
+                        onClick={() => {
+                          setBookingSuccess(null);
+                          setIsEditingBooking(false);
+                          setFormData(initialForm);
+                          setRawRouteInfo(null);
+                        }}
                         className="btn-outline"
                       >
-                        Book Another Date
+                        + Book Another Date
                       </button>
                     </div>
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit}>
+                    {isEditingBooking && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', background: 'rgba(37, 99, 235, 0.1)', border: '1px solid rgba(37, 99, 235, 0.35)', padding: '10px 12px', borderRadius: '10px', marginBottom: '14px', fontSize: '13px' }}>
+                        <span>
+                          <strong>Editing Booking:</strong> Update your street, pickup/drop, or distance and click <strong>Re-Confirm Updated Booking</strong>.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEditingBooking(false);
+                            setErrorMsg('');
+                          }}
+                          className="btn-outline"
+                          style={{ padding: '5px 10px', fontSize: '12px' }}
+                        >
+                          Cancel Edit
+                        </button>
+                      </div>
+                    )}
                     <div className="form-row">
                       <div className="form-group">
                         <label>Travel Date *</label>
@@ -860,23 +1179,54 @@ export default function App() {
                     </div>
 
                     <div className="form-group">
-                      <label>Estimated Distance (km) *</label>
+                      <div className="label-row">
+                        <label>Estimated Distance (km) * (Starts at 0)</label>
+                        <button
+                          type="button"
+                          onClick={() => fetchRouteDistance(formData.pickupLocation, formData.dropLocation, true)}
+                          className="btn-gps"
+                          disabled={!formData.pickupLocation.trim() || !formData.dropLocation.trim()}
+                        >
+                          <MapPin size={13} /> Auto Map km
+                        </button>
+                      </div>
                       <input
                         type="number"
-                        min="1"
-                        step="5"
+                        min="0"
+                        step="1"
                         required
-                        placeholder="e.g., 150"
-                        value={formData.estimatedKm}
-                        onChange={(e) => setFormData({ ...formData, estimatedKm: Math.max(1, Number(e.target.value)) })}
+                        placeholder="0"
+                        value={formData.estimatedKm === '' ? '' : formData.estimatedKm}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setFormData({
+                            ...formData,
+                            estimatedKm: raw === '' ? '' : Math.max(0, Number(raw))
+                          });
+                        }}
                       />
+                      {routeInfo?.loading && (
+                        <div style={{ fontSize: '12px', color: '#2563eb', marginTop: '6px' }}>
+                          Calculating route distance between pickup &amp; drop...
+                        </div>
+                      )}
+                      {routeInfo?.sameLocation && (
+                        <div className="status-no" style={{ marginTop: '6px' }}>
+                          <XCircle size={14} /> Same pickup &amp; drop location — cannot book
+                        </div>
+                      )}
+                      {routeInfo?.found && !routeInfo.sameLocation && (
+                        <div className="status-ok" style={{ marginTop: '6px' }}>
+                          <CheckCircle2 size={14} /> Map Route: ~{routeInfo.distanceKm} km ({formatDurationText(routeInfo.durationMin)})
+                        </div>
+                      )}
                       <div className="km-presets" style={{ marginTop: '8px' }}>
-                        {[50, 100, 150, 250].map((km) => (
+                        {[0, 50, 100, 150, 250].map((km) => (
                           <button
                             type="button"
                             key={`bk-${km}`}
                             onClick={() => setFormData({ ...formData, estimatedKm: km })}
-                            className={`km-chip ${Number(formData.estimatedKm) === km ? 'active' : ''}`}
+                            className={`km-chip ${Number(formData.estimatedKm || 0) === km ? 'active' : ''}`}
                           >
                             {km} km
                           </button>
@@ -930,10 +1280,12 @@ export default function App() {
 
                     <button
                       type="submit"
-                      disabled={submitting || isDateAvailable === false}
+                      disabled={submitting || isDateAvailable === false || Boolean(routeInfo?.sameLocation)}
                       className="btn-submit"
                     >
-                      {submitting ? 'Confirming...' : 'Confirm Booking'}
+                      {submitting
+                        ? (isEditingBooking ? 'Updating & Syncing...' : 'Confirming...')
+                        : (isEditingBooking ? 'Re-Confirm Updated Booking' : 'Confirm Booking')}
                     </button>
                   </form>
                 )}
@@ -941,59 +1293,109 @@ export default function App() {
 
               {/* Right Side: Live Fare Estimate & Booking Summary */}
               <div className="calc-box">
-                <span className="tariff-tag" style={{ color: '#60a5fa' }}>Live Fare Summary</span>
+                <span className="tariff-tag" style={{ color: '#60a5fa' }}>Live Route &amp; Fare Summary</span>
                 <h3 style={{ fontSize: '18px', marginBottom: '14px', color: '#ffffff' }}>
                   Booking Estimate Breakdown
                 </h3>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13.5px', color: '#cbd5e1', borderBottom: '1px solid #334155', paddingBottom: '14px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Passenger:</span>
-                    <strong style={{ color: '#ffffff' }}>{formData.customerName || '—'}</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Date &amp; Pickup:</span>
-                    <strong style={{ color: '#ffffff' }}>
-                      {formData.travelDate || '—'} • {formatTime12h(formData.pickupTime)}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Route:</span>
-                    <strong style={{ color: '#ffffff', textAlign: 'right' }}>
-                      {formData.pickupLocation || 'Pickup'} → {formData.dropLocation || 'Drop'}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Distance:</span>
-                    <strong style={{ color: '#ffffff' }}>{bookingKm} km</strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Luggage Charge:</span>
-                    <strong style={{ color: formData.hasLuggage === 'Yes' ? '#fbbf24' : '#34d399' }}>
-                      {formData.hasLuggage === 'Yes' ? 'Yes (+₹3 / km)' : 'No (+₹0)'}
-                    </strong>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                    <span style={{ color: '#94a3b8' }}>Rate Applied:</span>
-                    <strong style={{ color: '#60a5fa' }}>
-                      {formData.tripType === 'One Day Car' ? '₹4,000 Base' : `₹${perKmRate} / km`}
-                    </strong>
-                  </div>
-                </div>
+                {(() => {
+                  const summary = bookingSuccess && !isEditingBooking ? bookingSuccess : formData;
+                  const summaryKm = Math.max(0, Number(summary.estimatedKm || 0));
+                  const summaryRate = summary.hasLuggage === 'Yes' ? 17 : 14;
+                  const summaryFare =
+                    bookingSuccess && !isEditingBooking
+                      ? Number(summary.estimatedFare || 0)
+                      : calculatedFare;
+                  return (
+                    <>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '13.5px', color: '#cbd5e1', borderBottom: '1px solid #334155', paddingBottom: '14px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Passenger:</span>
+                          <strong style={{ color: '#ffffff' }}>{summary.customerName || '—'}</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Date &amp; Pickup:</span>
+                          <strong style={{ color: '#ffffff' }}>
+                            {summary.travelDate || '—'} • {formatTime12h(summary.pickupTime)}
+                          </strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Route:</span>
+                          <strong style={{ color: '#ffffff', textAlign: 'right' }}>
+                            {summary.pickupLocation || 'Pickup'} → {summary.dropLocation || 'Drop'}
+                          </strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Google Maps Route:</span>
+                          <strong style={{ color: routeInfo?.sameLocation ? '#f87171' : '#34d399', textAlign: 'right' }}>
+                            {routeInfo?.loading
+                              ? 'Calculating...'
+                              : routeInfo?.sameLocation
+                                ? 'Same Location (Blocked)'
+                                : routeInfo?.found
+                                  ? `${routeInfo.distanceKm} km (${formatDurationText(routeInfo.durationMin)})`
+                                  : `${summaryKm} km`}
+                          </strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Entered Distance:</span>
+                          <strong style={{ color: '#ffffff' }}>{summaryKm} km</strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Luggage Charge:</span>
+                          <strong style={{ color: summary.hasLuggage === 'Yes' ? '#fbbf24' : '#34d399' }}>
+                            {summary.hasLuggage === 'Yes' ? 'Yes (+₹3 / km)' : 'No (+₹0)'}
+                          </strong>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                          <span style={{ color: '#94a3b8' }}>Rate Applied:</span>
+                          <strong style={{ color: '#60a5fa' }}>
+                            {summary.tripType === 'One Day Car' ? '₹4,000 Base' : `₹${summaryRate} / km`}
+                          </strong>
+                        </div>
 
-                <div className="digital-fare-screen">
-                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>
-                    {formData.tripType === 'One Day Car'
-                      ? `One Day Car${formData.hasLuggage === 'Yes' ? ` + Luggage (${bookingKm} km × ₹3)` : ''}:`
-                      : `${bookingKm} km × ₹${perKmRate} (${formData.hasLuggage === 'Yes' ? '₹14 + ₹3 Luggage' : 'Standard ₹14'}):`}
-                  </span>
-                  <div className="digital-fare-val">
-                    ₹{calculatedFare.toLocaleString('en-IN')}
-                  </div>
-                  <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                    * Final trip amount is sent directly to the Driver Portal
-                  </span>
-                </div>
+                        {summary.pickupLocation && summary.dropLocation && (
+                          <a
+                            href={getGoogleMapsDirectionsUrl(summary.pickupLocation, summary.dropLocation)}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                              padding: '8px 12px',
+                              borderRadius: '8px',
+                              background: 'rgba(59, 130, 246, 0.16)',
+                              border: '1px solid rgba(96, 165, 250, 0.35)',
+                              color: '#93c5fd',
+                              fontWeight: 600,
+                              fontSize: '12.5px',
+                              textDecoration: 'none',
+                              marginTop: '4px'
+                            }}
+                          >
+                            <MapPin size={14} /> Check Live Distance on Google Maps
+                          </a>
+                        )}
+                      </div>
+
+                      <div className="digital-fare-screen">
+                        <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                          {summary.tripType === 'One Day Car'
+                            ? `One Day Car${summary.hasLuggage === 'Yes' ? ` + Luggage (${summaryKm} km × ₹3)` : ''}:`
+                            : `${summaryKm} km × ₹${summaryRate} (${summary.hasLuggage === 'Yes' ? '₹14 + ₹3 Luggage' : 'Standard ₹14'}):`}
+                        </span>
+                        <div className="digital-fare-val">
+                          ₹{summaryFare.toLocaleString('en-IN')}
+                        </div>
+                        <span style={{ fontSize: '11px', color: '#94a3b8' }}>
+                          * Final trip details sync directly to the Admin Portal
+                        </span>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </section>

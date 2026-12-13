@@ -23,7 +23,8 @@ const bookingSchema = new mongoose.Schema({
     type: String, 
     enum: ['Pending', 'Confirmed', 'Completed', 'Cancelled'], 
     default: 'Pending' 
-  }
+  },
+  editToken: { type: String, select: false }
 }, { timestamps: true });
 
 // Automatically remove bookings after 1 month (30 days)

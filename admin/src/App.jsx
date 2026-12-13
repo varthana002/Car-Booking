@@ -3,7 +3,7 @@ import axios from 'axios';
 import {
   Lock, LogOut, Search, Phone, Navigation, Users,
   TrendingUp, TrendingDown, LayoutGrid, ClipboardList, Wallet,
-  Plus, Trash2, CheckCircle2, ShieldCheck, Bell, Download
+  Plus, Trash2, CheckCircle2, ShieldCheck, Bell, Download, RefreshCw
 } from 'lucide-react';
 import { formatTime12h, getApiBase } from './timeUtils';
 import './App.css';
@@ -174,6 +174,10 @@ function StockMarketChart({ data, mode, onModeChange, weeklyRevenue, weeklyExpen
   );
 }
 
+function makeBookingSig(b) {
+  return `${b.customerName}|${b.phone}|${b.pickupLocation}|${b.dropLocation}|${b.travelDate}|${b.pickupTime}|${b.estimatedKm}|${b.estimatedFare}|${b.status}`;
+}
+
 export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
   const [pinInput, setPinInput] = useState('');
@@ -203,6 +207,7 @@ export default function App() {
   });
   const [savingEntry, setSavingEntry] = useState(false);
   const seenIdsRef = useRef(new Set());
+  const bookingSnapshotsRef = useRef(new Map());
 
   const showNotification = useCallback((message, type = 'success') => {
     setToast({ message, type });
@@ -247,6 +252,7 @@ export default function App() {
       ]);
       if (markSeen) {
         seenIdsRef.current = new Set(bRes.data.map((b) => b._id));
+        bookingSnapshotsRef.current = new Map(bRes.data.map((b) => [b._id, makeBookingSig(b)]));
       }
       setBookings(bRes.data);
       setEntries(eRes.data);
@@ -265,6 +271,7 @@ export default function App() {
       .then(([bRes, eRes]) => {
         if (!active) return;
         seenIdsRef.current = new Set(bRes.data.map((b) => b._id));
+        bookingSnapshotsRef.current = new Map(bRes.data.map((b) => [b._id, makeBookingSig(b)]));
         setBookings(bRes.data);
         setEntries(eRes.data);
       })
@@ -279,8 +286,10 @@ export default function App() {
   useEffect(() => {
     if (!token) return;
     bookings.forEach((b) => {
+      const sig = makeBookingSig(b);
       if (!seenIdsRef.current.has(b._id)) {
         seenIdsRef.current.add(b._id);
+        bookingSnapshotsRef.current.set(b._id, sig);
         showNotification(`New Booking: ${b.customerName} (${b.pickupLocation} → ${b.dropLocation})`, 'success');
         if ('Notification' in window && Notification.permission === 'granted') {
           new Notification('Naveen Travels — New Booking', {
@@ -288,13 +297,19 @@ export default function App() {
             icon: '/icon-192.png'
           });
         }
+      } else if (
+        bookingSnapshotsRef.current.has(b._id) &&
+        bookingSnapshotsRef.current.get(b._id) !== sig
+      ) {
+        bookingSnapshotsRef.current.set(b._id, sig);
+        showNotification(`Updated Booking: ${b.customerName} (${b.pickupLocation} → ${b.dropLocation})`, 'success');
       }
     });
   }, [bookings, token, showNotification]);
 
   useEffect(() => {
     if (!token) return;
-    const timer = setInterval(() => fetchAllData(false), 20000);
+    const timer = setInterval(() => fetchAllData(false), 6000);
     return () => clearInterval(timer);
   }, [token, fetchAllData]);
 
@@ -625,6 +640,10 @@ export default function App() {
                 <Download size={14} /> Install Admin
               </button>
             )}
+
+            <button type="button" onClick={() => fetchAllData(false)} className="btn-outline" title="Refresh bookings">
+              <RefreshCw size={14} /> Refresh
+            </button>
 
             <button type="button" onClick={requestAlertsPermission} className="btn-outline">
               <Bell size={14} /> Alerts
