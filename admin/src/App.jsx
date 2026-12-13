@@ -178,6 +178,7 @@ export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '');
   const [pinInput, setPinInput] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState('');
 
   const [tab, setTab] = useState('overview');
   const [chartMode, setChartMode] = useState('weekly');
@@ -300,14 +301,27 @@ export default function App() {
   const handlePinLogin = async (e) => {
     e.preventDefault();
     setLoggingIn(true);
+    setLoginError('');
     try {
-      const res = await axios.post(LOGIN_API, { pin: pinInput }, { timeout: 8000 });
+      const res = await axios.post(LOGIN_API, { pin: pinInput.trim() }, { timeout: 30000 });
       sessionStorage.setItem(TOKEN_KEY, res.data.token);
       setToken(res.data.token);
       setPinInput('');
+      setLoginError('');
       showNotification(`Welcome back, ${DRIVER_NAME}!`, 'success');
     } catch (err) {
-      showNotification(err.response?.data?.message || 'Invalid Admin PIN.', 'danger');
+      let msg;
+      if (!err.response) {
+        msg = `Cannot reach backend server (${API_BASE}). Please start/redeploy backend.`;
+      } else if (err.response.status === 401) {
+        msg = err.response.data?.message || 'Invalid Admin PIN.';
+      } else if (err.response.status === 404) {
+        msg = 'Backend needs update/restart (/api/admin/login not found).';
+      } else {
+        msg = err.response.data?.message || `Server error (${err.response.status}).`;
+      }
+      setLoginError(msg);
+      showNotification(msg, 'danger');
     } finally {
       setLoggingIn(false);
     }
@@ -522,14 +536,24 @@ export default function App() {
 
             <input
               type="password"
+              inputMode="numeric"
               maxLength={8}
               required
               placeholder="••••"
               value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
+              onChange={(e) => {
+                setPinInput(e.target.value);
+                if (loginError) setLoginError('');
+              }}
               className="driver-pin-input"
               autoFocus
             />
+
+            {loginError && (
+              <p style={{ color: '#dc2626', fontSize: '12.5px', fontWeight: 600, marginBottom: '12px' }}>
+                {loginError}
+              </p>
+            )}
 
             <button type="submit" disabled={loggingIn} className="btn-submit">
               <Lock size={15} style={{ display: 'inline', verticalAlign: '-2px', marginRight: '6px' }} />

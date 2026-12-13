@@ -2,7 +2,10 @@
  * Resolve API base URL so both localhost PC and Android phones on the same Wi-Fi work seamlessly.
  */
 export function getApiBase() {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL;
+  const envUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+  if (envUrl) {
+    return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`;
+  }
   if (typeof window !== 'undefined') {
     const host = window.location.hostname || 'localhost';
     return `http://${host}:5000/api`;

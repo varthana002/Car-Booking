@@ -13,7 +13,7 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-const ADMIN_PIN = process.env.ADMIN_PIN || '2629';
+const ADMIN_PIN = String(process.env.ADMIN_PIN || '2629').trim();
 const ADMIN_SECRET = process.env.ADMIN_SECRET || 'naveen-travels-admin-token-key';
 
 function createAdminToken() {
