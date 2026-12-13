@@ -395,6 +395,7 @@ export default function App() {
     setErrorMsg('');
     setIsDateAvailable(true);
     setIsEditingBooking(true);
+    navigatePage('confirmed');
   };
 
   const handleSubmit = async (e) => {
@@ -434,14 +435,22 @@ export default function App() {
         status: 'Confirmed'
       };
 
-      if (isEditingBooking && savedBookingAuth?.id && savedBookingAuth?.editToken) {
+      if (isEditingBooking) {
+        if (!savedBookingAuth?.id || !savedBookingAuth?.editToken) {
+          const msg = 'Edit session unavailable — please make sure backend is updated and book again.';
+          setErrorMsg(msg);
+          showNotification(msg, 'danger');
+          setSubmitting(false);
+          return;
+        }
         const res = await axios.put(`${API_URL}/${savedBookingAuth.id}`, payload, {
           headers: { 'x-edit-token': savedBookingAuth.editToken },
           timeout: 10000
         });
         setBookingSuccess(res.data);
         setIsEditingBooking(false);
-        showNotification(`${res.data.customerName}, your booking changes are saved & updated for Admin!`, 'success');
+        setActivePage('confirmed');
+        showNotification(`${res.data.customerName}, booking updated on Confirmed page & Admin Portal!`, 'success');
       } else {
         const res = await axios.post(API_URL, payload, { timeout: 10000 });
         const confirmedName = res.data.customerName || formData.customerName;
@@ -457,6 +466,7 @@ export default function App() {
         setPickupHour('09');
         setPickupMinute('00');
         setPickupPeriod('AM');
+        setActivePage('confirmed');
         showNotification(`${confirmedName}, your booking is confirmed! Notifying driver ${OWNER_PHONE_DISPLAY}...`, 'success');
         sendWhatsAppSummary(res.data);
       }
@@ -540,11 +550,27 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => navigatePage('booking')}
+              onClick={() => {
+                setIsEditingBooking(false);
+                navigatePage('booking');
+              }}
               className={`nav-tab-btn ${activePage === 'booking' ? 'active' : ''}`}
             >
               <Calendar size={15} /> Booking
             </button>
+
+            {bookingSuccess && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditingBooking(false);
+                  navigatePage('confirmed');
+                }}
+                className={`nav-tab-btn ${activePage === 'confirmed' ? 'active' : ''}`}
+              >
+                <CheckCircle2 size={15} color={activePage === 'confirmed' ? '#ffffff' : '#10b981'} /> Confirmed
+              </button>
+            )}
           </nav>
 
           <div className="nav-actions">
@@ -912,18 +938,43 @@ export default function App() {
         </main>
       )}
 
-      {/* DEDICATED BOOKING PAGE (FROM NAVBAR "Booking") */}
-      {activePage === 'booking' && (
+      {/* DEDICATED BOOKING & CONFIRMED MODULE (FROM NAVBAR "Booking" / "Confirmed") */}
+      {(activePage === 'booking' || activePage === 'confirmed') && (
         <main>
           <section id="book-now" className="section">
             <div className="section-header centered">
-              <h2>Book Your Ride &amp; Estimate Fare</h2>
-              <p>Enter your details, distance (km), and luggage choice to see your exact fare calculation</p>
+              <h2>
+                {activePage === 'confirmed'
+                  ? (isEditingBooking ? 'Edit & Re-Confirm Your Booking' : 'Confirmed Booking Details')
+                  : 'Book Your Ride & Estimate Fare'}
+              </h2>
+              <p>
+                {activePage === 'confirmed'
+                  ? 'Review your confirmed ride or click Change / Edit Booking to update pickup location, time, or route — changes sync immediately to Admin.'
+                  : 'Enter your details, distance (km), and luggage choice to see your exact fare calculation'}
+              </p>
             </div>
+
+            {activePage === 'booking' && bookingSuccess && !isEditingBooking && (
+              <div style={{ maxWidth: '860px', margin: '0 auto 18px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '12px', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '13.5px' }}>
+                <span>
+                  <CheckCircle2 size={15} color="#10b981" style={{ display: 'inline', verticalAlign: '-3px', marginRight: '6px' }} />
+                  Active booking for <strong>{bookingSuccess.travelDate}</strong> ({bookingSuccess.pickupLocation} → {bookingSuccess.dropLocation})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigatePage('confirmed')}
+                  className="btn-primary"
+                  style={{ padding: '7px 14px', fontSize: '12.5px' }}
+                >
+                  Open Confirmed Module
+                </button>
+              </div>
+            )}
 
             <div className="booking-layout">
               <div className="card">
-                {bookingSuccess && !isEditingBooking ? (
+                {activePage === 'confirmed' && bookingSuccess && !isEditingBooking ? (
                   <div className="success-box" style={{ textAlign: 'left' }}>
                     <div style={{ textAlign: 'center', marginBottom: '16px' }}>
                       <CheckCircle2 size={42} color="#10b981" style={{ margin: '0 auto 8px' }} />
@@ -931,7 +982,7 @@ export default function App() {
                         {bookingSuccess.customerName}, your booking is confirmed!
                       </h3>
                       <p style={{ color: '#059669', fontSize: '13.5px', marginTop: '4px' }}>
-                        Status: <strong>{bookingSuccess.status || 'Confirmed'}</strong> • Need to fix a pickup street or detail? Click <strong>Change / Edit</strong> below.
+                        Status: <strong>{bookingSuccess.status || 'Confirmed'}</strong> • Made a mistake in location, time, or distance? Click <strong>Change / Edit Booking</strong> below.
                       </p>
                     </div>
 
@@ -967,15 +1018,13 @@ export default function App() {
                     </div>
 
                     <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                      {savedBookingAuth?.editToken && (
-                        <button
-                          type="button"
-                          onClick={() => startEditingBooking(bookingSuccess)}
-                          className="btn-primary"
-                        >
-                          <Pencil size={14} /> Change / Edit Booking
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => startEditingBooking(bookingSuccess)}
+                        className="btn-primary"
+                      >
+                        <Pencil size={14} /> Change / Edit Booking
+                      </button>
                       <a
                         href={getGoogleMapsDirectionsUrl(bookingSuccess.pickupLocation, bookingSuccess.dropLocation)}
                         target="_blank"
@@ -1000,10 +1049,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => {
-                          setBookingSuccess(null);
                           setIsEditingBooking(false);
                           setFormData(initialForm);
                           setRawRouteInfo(null);
+                          navigatePage('booking');
                         }}
                         className="btn-outline"
                       >
@@ -1299,11 +1348,11 @@ export default function App() {
                 </h3>
 
                 {(() => {
-                  const summary = bookingSuccess && !isEditingBooking ? bookingSuccess : formData;
+                  const summary = activePage === 'confirmed' && bookingSuccess && !isEditingBooking ? bookingSuccess : formData;
                   const summaryKm = Math.max(0, Number(summary.estimatedKm || 0));
                   const summaryRate = summary.hasLuggage === 'Yes' ? 17 : 14;
                   const summaryFare =
-                    bookingSuccess && !isEditingBooking
+                    activePage === 'confirmed' && bookingSuccess && !isEditingBooking
                       ? Number(summary.estimatedFare || 0)
                       : calculatedFare;
                   return (
@@ -1402,8 +1451,8 @@ export default function App() {
         </main>
       )}
 
-      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Customer Only: Home, Booking) */}
-      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+      {/* ANDROID MOBILE APP BOTTOM NAVIGATION BAR (Home, Booking, and Confirmed after booking) */}
+      <nav className={`mobile-bottom-nav ${bookingSuccess ? 'has-three' : ''}`} aria-label="Mobile Navigation">
         <button
           type="button"
           onClick={() => navigatePage('home')}
@@ -1415,12 +1464,29 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => navigatePage('booking')}
+          onClick={() => {
+            setIsEditingBooking(false);
+            navigatePage('booking');
+          }}
           className={`mobile-nav-item ${activePage === 'booking' ? 'active' : ''}`}
         >
           <Calendar size={19} />
           <span>Booking</span>
         </button>
+
+        {bookingSuccess && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsEditingBooking(false);
+              navigatePage('confirmed');
+            }}
+            className={`mobile-nav-item ${activePage === 'confirmed' ? 'active' : ''}`}
+          >
+            <CheckCircle2 size={19} />
+            <span>Confirmed</span>
+          </button>
+        )}
       </nav>
 
       {/* CAR PHOTO LIGHTBOX */}
